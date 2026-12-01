@@ -49,6 +49,47 @@ _BUILD_GAP_SECONDS = 2.0
 _STEP_GAP_SECONDS = 0.5
 
 
+def _course_type_of(lang: str) -> str:
+    """把语言方向映射成课程类型，写进 meta 供教师端/学生端识别。"""
+    key = (lang or "").strip().lower()
+    if not key:
+        return "general"
+    if "java" in key:
+        return "java"
+    if "python" in key:
+        return "python"
+    if "c++" in key or key == "cpp":
+        return "cpp"
+    if key == "c":
+        return "c"
+    if "web" in key or "前端" in key or "html" in key:
+        return "web"
+    return "general"
+
+
+def _guess_language_of(topic: str, config: Dict[str, Any]) -> str:
+    """推断课程语言方向：config 显式指定 > 主题关键词 > 不指定（空串）。
+
+    顺序上 Java / C 要先于 C++ 判断；认不出来的主题（数学、化学等）返回空串，
+    宁可不给提示，也不要硬塞 Python。
+    """
+    cfg_lang = str(config.get("language") or config.get("lang") or "").strip()
+    if cfg_lang:
+        return cfg_lang
+    t = (topic or "").lower()
+    if "java" in t:
+        return "Java"
+    if any(k in t for k in ("c++", "cpp", "算法", "数据结构")):
+        return "C++"
+    if any(k in t for k in ("c语言", "c 语言", "clang", "嵌入式", "单片机")):
+        return "C"
+    if any(k in t for k in ("html", "css", "javascript", "前端", "网页")):
+        return "Web前端"
+    if "python" in t:
+        return "Python"
+    return ""
+
+
 class LlmGenerator:
     """OpenMAIC 式场景生成器：LLM 按主题生成 slides/quiz/interactive 场景序列。"""
 
@@ -110,8 +151,7 @@ class LlmGenerator:
         course_json = {
             "title": title or f"{topic}学习课程",
             "description": description,
-            "courseType": "python" if "python" in lang.lower() else
-                          ("cpp" if "c++" in lang.lower() else "general"),
+            "courseType": _course_type_of(lang),
             "allowedRuntimes": ["web"],
             "scenes": scenes,
             "units": units,
@@ -129,16 +169,7 @@ class LlmGenerator:
     # ------------------------------ 大纲 ------------------------------
 
     def _guess_language(self, topic: str, config: Dict[str, Any]) -> str:
-        """推断课程语言方向：config 显式指定 > 主题关键词 > 默认 Python。"""
-        cfg_lang = str(config.get("language") or config.get("lang") or "").strip()
-        if cfg_lang:
-            return cfg_lang
-        t = topic.lower()
-        if any(k in t for k in ("c++", "cpp", "算法", "数据结构")):
-            return "C++"
-        if any(k in t for k in ("html", "css", "javascript", "前端", "网页")):
-            return "Web前端"
-        return "Python"
+        return _guess_language_of(topic, config)
 
     def _outline_chapter_titles(self, learning_path: Any) -> List[str]:
         """从 learning_path 的 chapter 节点提取大纲章节标题（按节点顺序）。"""
@@ -199,7 +230,15 @@ class LlmGenerator:
            "code": {"language","description","initialCode","expectedOutput","testCases"}}
         code 为可选字段：仅当本章涉及编程/代码实践时由 LLM 输出，否则省略。
         """
-        lang_hint = f"课程语言方向为「{lang}」，示例代码必须使用该语言。" if lang else ""
+        if lang:
+            lang_hint = f"课程语言方向为「{lang}」，示例代码必须使用该语言。"
+            example_hint = "含必要代码示例，代码用 ```语言 代码块 包裹"
+            code_field_hint = "code 为可选字段：仅当本章涉及编程实践时输出，与编程无关的章节省略。"
+        else:
+            # 非编程学科（数学、化学等）：不要硬塞代码，也不要生成编程题
+            lang_hint = "本课程不是编程课，请勿输出任何编程语言代码。"
+            example_hint = "示例用本学科的表达方式（公式、反应式、表格或文字步骤），不要写代码"
+            code_field_hint = "本课程不是编程课，必须完全省略 code 字段。"
         topic_hint = f"课程主题：{topic}。" if topic else ""
         return (
             "你是资深课程设计专家，负责把一章讲透彻并配好练习。\n"
@@ -209,7 +248,7 @@ class LlmGenerator:
             f'- "slides"：数组，{_MIN_SLIDES_PER_CHAPTER}~{_MAX_SLIDES_PER_CHAPTER} 个讲解页，每页：\n'
             '    - "title"：字符串，页标题（不超过 20 字）；\n'
             '    - "content"：字符串，该页正文，用 Markdown 编写（300~600 字，'
-            "含必要代码示例，代码用 ```语言 代码块 包裹）；\n"
+            f"{example_hint}）；\n"
             f'- "quiz"：数组，{_MIN_QUIZ_PER_CHAPTER}~{_MAX_QUIZ_PER_CHAPTER} 道单选题，每道：\n'
             '    - "question"：题干（30~100 字）；\n'
             '    - "options"：4 个选项字符串数组；\n'
@@ -221,9 +260,9 @@ class LlmGenerator:
             '    - "description"：一句话说明练习内容（20~60 字）；\n'
             '    - "html"：完整自包含 HTML 源码字符串（含 <!DOCTYPE html>，内联 '
             "<style> 与 <script>，不引用任何外部资源）。\n"
-            '- "code"：可选对象，仅当本章内容涉及编程/代码实践时才输出，'
-            "与编程无关的章节必须省略该字段（不要生成空对象），字段：\n"
-            '    - "language"：编程语言名（如 Python / C++ / JavaScript）；\n'
+            f'- "code"：可选对象，{code_field_hint}'
+            "字段：\n"
+            f'    - "language"：编程语言名（本课程为「{lang or "按课程主题"}」，不要写其它语言）；\n'
             '    - "description"：编程题目描述（30~120 字，说明任务与要求）；\n'
             '    - "initialCode"：初始代码字符串（含必要的函数骨架/注释占位，'
             "供学习者在其上补充实现，注意转义换行为 \\n）；\n"
@@ -251,7 +290,7 @@ class LlmGenerator:
                                "content": self._build_scene_prompt(
                                    chapter_title, index, topic, lang)}],
                 )
-                return self._parse_scene_draft(content)
+                return self._parse_scene_draft(content, lang)
             except Exception as exc:
                 logger.warning("coursegen: chapter %d (%s) scene llm failed: %s",
                                index + 1, chapter_title, exc)
@@ -273,7 +312,7 @@ class LlmGenerator:
                     drafts[index] = {}
         return [d or {} for d in drafts]
 
-    def _parse_scene_draft(self, content: str) -> Dict[str, Any]:
+    def _parse_scene_draft(self, content: str, lang: str = "") -> Dict[str, Any]:
         """解析单章 LLM 输出：剥离代码块 → JSON → 裁剪数量与字段。"""
         text = (content or "").strip()
         if text.startswith("```"):
@@ -341,7 +380,7 @@ class LlmGenerator:
         raw_code = parsed.get("code")
         if isinstance(raw_code, dict):
             initial_code = str(raw_code.get("initialCode") or "").strip()
-            if initial_code:
+            if initial_code and (raw_code.get("language") or lang):
                 # testCases：机器测试点（input/expected 字符串对），非法项丢弃，最多保留 5 个
                 test_cases: List[Dict[str, str]] = []
                 raw_cases = raw_code.get("testCases")
@@ -353,8 +392,9 @@ class LlmGenerator:
                         tc_expected = str(tc.get("expected") or "")
                         if tc_expected.strip() and len(test_cases) < 5:
                             test_cases.append({"input": tc_input, "expected": tc_expected})
+                language = str(raw_code.get("language") or lang or "").strip()[:20]
                 code = {
-                    "language": str(raw_code.get("language") or "Python").strip()[:20],
+                    "language": language,
                     "description": str(raw_code.get("description") or "").strip()[:200],
                     "initialCode": initial_code,
                     "expectedOutput": str(raw_code.get("expectedOutput") or "").strip()[:200],
@@ -407,7 +447,7 @@ class LlmGenerator:
                 "key": f"{key}-code",
                 "type": "code",
                 "title": f"{chapter_title} · 编程练习",
-                "language": code.get("language") or "Python",
+                "language": code.get("language") or "",
                 "description": code.get("description") or "",
                 "initialCode": code.get("initialCode") or "",
                 "expectedOutput": code.get("expectedOutput") or "",

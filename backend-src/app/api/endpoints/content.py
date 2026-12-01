@@ -3,6 +3,12 @@ from sqlalchemy.orm import Session
 from app.schemas.response import StandardResponse
 from app.schemas.content import LearningContent, TestTask
 from app.services.content_loader import load_json_content
+from app.services.course_content_resolver import (
+    resolve_code_task,
+    resolve_learning_content,
+    resolve_quiz,
+    resolve_test_task,
+)
 from app.db.database import get_db
 from app.crud.crud_course import course as course_repo
 from app.crud.crud_course import course_content as content_repo
@@ -15,9 +21,12 @@ router = APIRouter()
 def get_learning_content(topic_id: str):
     """
     获取指定主题的学习材料。
+
+    内容来源由 course_content_resolver 决定：教师端生成的课程从库里取，
+    内置示例课程（1_1 这类）仍读静态 JSON。
     """
     try:
-        content_data = load_json_content("learning_content", topic_id)
+        content_data = resolve_learning_content(topic_id)
         return StandardResponse(data=content_data)
     except HTTPException:
         raise
@@ -31,12 +40,31 @@ def get_test_task(topic_id: str):
     获取指定主题的测试任务。
     """
     try:
-        content_data = load_json_content("test_tasks", topic_id)
+        content_data = resolve_test_task(topic_id)
         return StandardResponse(data=content_data)
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+@router.get("/quiz-tasks/{topic_id}")
+def get_quiz_task(topic_id: str):
+    """获取选择题练习（化学、微积分等非 Web 学科的练习题）。
+
+    教师端生成课程时，每章的 quiz 场景就是这套题；判分在学生端本地完成，
+    这里只负责下发题目与解析。
+    """
+    return StandardResponse(data=resolve_quiz(topic_id))
+
+
+@router.get("/code-tasks/{topic_id}")
+def get_code_task(topic_id: str):
+    """获取本节的编程题（语言、题目描述、初始代码、测试点）。
+
+    判题由 /submission/run-code-task 负责，这里只下发题面。
+    """
+    return StandardResponse(data=resolve_code_task(topic_id))
 
 
 @router.get("/scene-course/{course_id}")

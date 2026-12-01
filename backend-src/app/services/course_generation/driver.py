@@ -23,7 +23,7 @@ from app.services.course_generation.errors import (
     PublishContractError,
 )
 from app.services.course_generation.harness import Harness
-from app.services.course_generation.llm_generator import LlmGenerator
+from app.services.course_generation.section_generator import SectionGenerator
 from app.services.course_generation.local_generator import LocalGenerator
 from app.services.course_generation.publish import Publisher
 from app.services.course_generation.repository import SQLRepository
@@ -91,7 +91,8 @@ class Driver:
 
         generator = self.generator  # LocalGenerator（默认）
         if mode == "llm":
-            generator = LlmGenerator(self.harness)
+            # 6 模块 × 3 节的生成器（旧的按章生成器保留在 llm_generator.py 里备查）
+            generator = SectionGenerator(self.harness)
         # LLM 引导整体失败时不再回退本地模板：回退产物是旧式无场景课程，
         # 与新场景课件的预览/播放要求不符，直接失败并由上层标记任务失败、给出重试提示。
         generator.generate(job)
@@ -106,7 +107,10 @@ class Driver:
             self.publisher.publish(job)
             return True
         except PublishContractError as exc:
-            logger.warning("coursegen: publish contract pending for job %s: %s", job.job_uid, exc)
+            # 契约/内容不达标：直接判失败并带上原因，让教师端看到问题。
+            # 以前这里只 return False，job 会永远停在 running，谁也不知道卡在哪。
+            logger.warning("coursegen: publish rejected for job %s: %s", job.job_uid, exc)
+            self.harness.fail(job, f"发布被拒绝：{exc}")
             return False
         except Exception as exc:
             logger.exception("coursegen: publish failed for job %s", job.job_uid)

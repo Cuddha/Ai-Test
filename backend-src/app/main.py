@@ -25,6 +25,7 @@ async def lifespan(app: FastAPI):
     logging.info("初始化数据库表结构")
     init_db()
 
+
     # 启动订阅协程（不会阻塞主线程）
     logging.info("启动 Redis 订阅器任务")
     app.state.redis_task = asyncio.create_task(redis_subscriber())
@@ -59,6 +60,7 @@ if settings.BACKEND_CORS_ORIGINS:
     )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
 #app.include_router(socket_router.ws_router, prefix="/ws", tags=["ws"])
 
 

@@ -98,6 +98,11 @@ class LearningContent(BaseModel):
     title: str = Field(..., min_length=1, description="学习内容标题")
     levels: List[LevelInfo] = Field(..., min_length=1, description="等级信息列表")
     sc_all: List[SelectElementInfo] = Field(..., description="选择元素信息列表")
+    # 学生端据此决定「开始练习」是可点、可跳答题页，还是置灰
+    has_test: bool = Field(True, description="是否有可判的 Web 编程题")
+    has_quiz: bool = Field(False, description="是否有选择题（非 Web 学科）")
+    has_code: bool = Field(False, description="是否有可判的编程题（走 OJ 判题）")
+    detail: str = Field("", description="本节详细正文（Markdown），测试页左侧/中间展示")
 
 
 class BaseCheckpoint(BaseModel):

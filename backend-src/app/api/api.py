@@ -6,6 +6,7 @@ from app.api.endpoints import user
 from app.api.endpoints import course
 from app.api.endpoints import logs
 from app.api.endpoints import analysis
+from app.api.endpoints import student_course
 
 api_router = APIRouter()
 api_router.include_router(session.router, prefix="/session", tags=["session"])
@@ -24,6 +25,8 @@ api_router.include_router(course.router, prefix="/course", tags=["course"])
 api_router.include_router(logs.router, prefix="/logs", tags=["logs"])
 api_router.include_router(analysis.router, prefix="/teacher-portal/analysis",
                           tags=["teacher-portal", "analysis"])
+# 学生端课程目录（公开，学生端无登录态）
+api_router.include_router(student_course.router, prefix="/student", tags=["student"])
 
 
 api_router.include_router(websocket.router, prefix="/ws", tags=["websocket"])
