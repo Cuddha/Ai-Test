@@ -2,7 +2,7 @@ from app.celery_app import celery_app, get_user_state_service
 from app.db.database import SessionLocal
 from app.schemas.submission import TestSubmissionRequest
 from app.services.sandbox_service import sandbox_service
-from app.services.content_loader import load_json_content
+from app.services.course_content_resolver import resolve_test_task
 from app.schemas.user_progress import UserProgressCreate
 from app.tasks.db_tasks import save_progress_task
 from app.config.dependency_injection import get_redis_client
@@ -26,7 +26,7 @@ def process_submission_task(self, submission_data: dict):
     try:
         # 1. 加载测试内容
         try:
-            test_task_data = load_json_content("test_tasks", submission_in.topic_id)
+            test_task_data = resolve_test_task(submission_in.topic_id, db)
             checkpoints = test_task_data.checkpoints
         except Exception as e:
             logger.error(f"Failed to load test content for topic {submission_in.topic_id}: {e}")

@@ -436,8 +436,19 @@ def _build_structure(cd: Dict[str, Any],
     """
     files = files or {}
 
-    def _md_of(sid: str) -> str:
-        return str(files.get(sid) or "")
+    def _md_of(section: Dict[str, Any], sid: str) -> str:
+        """小节正文：自带 md 优先；否则按 id / bodyPath / topicId 去 workspace 文件里找。
+
+        新版发布把 sections[].id 换成了 topic id（学生端的地址），正文文件仍以
+        bodyPath 存在，所以这里必须多试一个键，否则教师端「小节讲义」会变成空的。
+        """
+        inline = section.get("md") or section.get("content")
+        if inline:
+            return str(inline)
+        for candidate in (sid, section.get("bodyPath"), section.get("topicId")):
+            if candidate and files.get(str(candidate)):
+                return str(files[str(candidate)])
+        return ""
 
     out: List[Dict[str, Any]] = []
     for key, item in cd.items():
@@ -454,7 +465,7 @@ def _build_structure(cd: Dict[str, Any],
                     "id": sid,
                     "title": str(sitem.get("title") or sk),
                     "type": "section",
-                    "md": str(sitem.get("md") or "") or _md_of(sid),
+                    "md": _md_of(sitem, sid),
                 })
         elif isinstance(secs, list):
             for s in secs:
@@ -468,7 +479,7 @@ def _build_structure(cd: Dict[str, Any],
                     "id": sid,
                     "title": str(s.get("title") or sid),
                     "type": "section",
-                    "md": str(s.get("md") or s.get("content") or "") or _md_of(sid),
+                    "md": _md_of(s, sid),
                 })
         out.append({
             "id": str(item.get("chapter_id") or key),

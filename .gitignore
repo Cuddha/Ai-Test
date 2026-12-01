@@ -47,3 +47,15 @@ celerybeat.pid
 Thumbs.db
 .idea/
 .vscode/
+# 判题服务（oj）运行时产物
+backend-src/oj/data/
+backend-src/oj/__pycache__/
+# ---------- 本地模型（体积大，不进仓库） ----------
+# 只保留体积小、能随仓库走的部分；其余按 backend-src/models/README.md 自行获取
+backend-src/models/*
+!backend-src/models/README.md
+!backend-src/models/progress_clustering/
+!backend-src/models/progress_clustering/**
+
+# 数据库备份与本地临时产物
+_backup_db/

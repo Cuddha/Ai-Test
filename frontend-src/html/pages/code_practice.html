@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>编程练习</title>
+  <link rel="stylesheet" href="../css/styles.css">
+  <script src="../js/modules/iconify-icons-local.js"></script>
+  <script src="../js/modules/iconify-icon.min.js"></script>
+  <link rel="stylesheet" data-name="vs/editor/editor.main" href="/js/vendor/monaco/vs/editor/editor.main.css">
+  <style>
+    .code-page .content-container {
+      padding-top: var(--spacing-xs);
+    }
+
+    /* 面板裁切 + 左栏间距：否则标题栏四角是尖的、两块面板紧贴在一起 */
+    .code-page .panel {
+      margin: 0;
+      overflow: hidden;
+    }
+
+    .code-page .left-panel {
+      overflow: hidden;
+      gap: var(--spacing-md);
+    }
+
+    .code-page .left-panel > .panel:first-child {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 上下等分：题面区与结果区各占一半 */
+    .code-page .left-panel > .panel:last-child {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-page .mid-panel {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-page .left-panel .panel-content,
+    .code-page .mid-panel .panel-content {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .code-page .chat-panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-page .chat-panel .chat-history {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .code-page .chat-panel .ai-chat-messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    /* 题面 */
+    .code-desc {
+      font-size: var(--font-size-sm);
+      line-height: 1.85;
+      color: var(--text-color);
+      white-space: pre-wrap;
+    }
+
+    .code-expected {
+      margin-top: var(--spacing-md);
+      padding: var(--spacing-sm) var(--spacing-md);
+      background: #f8fafc;
+      border-left: 3px solid var(--primary-color);
+      border-radius: 0 var(--border-radius-sm) var(--border-radius-sm) 0;
+      font-size: var(--font-size-xs);
+      color: var(--text-light);
+      line-height: 1.8;
+      white-space: pre-wrap;
+    }
+
+    /* 结果区 */
+    .code-result-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--spacing-sm);
+      height: 100%;
+      color: var(--text-light);
+      font-size: var(--font-size-xs);
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    .code-result-line {
+      font-size: var(--font-size-xs);
+      line-height: 1.8;
+      margin-bottom: 4px;
+      color: var(--text-light);
+    }
+
+    .code-result-line.ok { color: #15803d; }
+    .code-result-line.bad { color: #b91c1c; }
+
+    /* 编辑器 */
+    .code-editor-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #monacoEditor {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .code-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    /* 标题栏里的按钮容易被 h2 挤压，显式给尺寸并禁止换行 */
+    .code-toolbar .oj-btn {
+      flex: 0 0 auto;
+      padding: 4px 12px;
+      font-size: var(--font-size-xs);
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    .code-page .panel-header h2 {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .code-lang {
+      padding: 3px 10px;
+      font-size: var(--font-size-xs);
+      color: var(--primary-color);
+      background: rgba(79, 70, 229, 0.08);
+      border-radius: 999px;
+    }
+
+    .code-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--spacing-sm);
+      padding: var(--spacing-sm) var(--spacing-md);
+      border-top: 1px solid #eef2f7;
+    }
+
+    .code-footer .btn {
+      padding: 8px 16px;
+      font-size: var(--font-size-xs);
+    }
+
+    .code-status {
+      margin-right: auto;
+      font-size: var(--font-size-xs);
+      color: var(--text-light);
+    }
+
+    .code-status.is-pass { color: #15803d; }
+    .code-status.is-fail { color: #b91c1c; }
+  </style>
+</head>
+
+<body class="code-page">
+  <div class="main-container">
+    <header class="top-header">
+      <h1 class="header-title" id="headerTitle">编程练习</h1>
+      <div class="user-profile">
+        <a class="back-button oj-nav-link" id="toQuizLink" href="#" hidden>
+          <iconify-icon icon="mdi:help-circle" width="18" height="18"></iconify-icon>
+          做选择题
+        </a>
+        <button class="back-button" id="backButton">
+          <iconify-icon icon="mdi:arrow-left" width="20" height="20"></iconify-icon>
+          返回
+        </button>
+        <iconify-icon icon="mdi:account-circle" width="36" height="36"></iconify-icon>
+      </div>
+    </header>
+
+    <div class="content-container">
+      <!-- 左栏：题面 + 判题结果 -->
+      <div class="left-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>题目要求</h2>
+            <span class="code-lang" id="codeLanguage">—</span>
+          </div>
+          <div class="panel-content">
+            <div class="code-desc" id="codeDescription">正在加载题目…</div>
+            <div class="code-expected" id="codeExpected" hidden></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>测试结果</h2>
+            <span id="codeScore" style="font-size: var(--font-size-xs); color: rgba(255,255,255,.85);"></span>
+          </div>
+          <div class="panel-content" id="codeResult">
+            <div class="code-result-empty">
+              <iconify-icon icon="mdi:progress-clock" width="26" height="26"></iconify-icon>
+              <div>写好代码后点「运行判题」，<br>这里会显示每个测试点的结果</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中间：编辑器 -->
+      <div class="mid-panel panel">
+        <div class="panel-header">
+          <h2>代码编辑</h2>
+          <div class="code-toolbar">
+            <button class="oj-btn" id="resetCodeBtn" type="button">重置</button>
+          </div>
+        </div>
+        <div class="code-editor-wrap">
+          <div id="monacoEditor"></div>
+        </div>
+        <div class="code-footer">
+          <span class="code-status" id="codeStatus"></span>
+          <button id="runCodeBtn" class="btn btn-primary" disabled>运行判题</button>
+        </div>
+      </div>
+
+      <!-- 右栏：AI 助教 -->
+      <div class="chat-panel panel">
+        <div class="panel-header">
+          <h2>AI 助教</h2>
+          <iconify-icon icon="mdi:lightbulb-on" width="18" height="18"></iconify-icon>
+        </div>
+        <div class="chat-history">
+          <div class="ai-chat-messages" id="ai-chat-messages">
+            <div class="ai-message">
+              <div class="ai-avatar">
+                <iconify-icon icon="mdi:robot" width="20" height="20"></iconify-icon>
+              </div>
+              <div class="ai-content">
+                <div class="markdown-content">
+                  <h3>写不出来可以问我</h3>
+                  <p>把编译报错贴给我，或者说说你的思路，我帮你定位问题。提交后也能一起看哪个测试点没过。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ai-chat-input">
+            <textarea id="user-message" placeholder="在这里输入你的问题..."></textarea>
+            <button type="button" id="send-message" class="btn btn-primary">
+              <iconify-icon icon="mdi:send" width="16" height="16"></iconify-icon>
+              提问
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/vendor/monaco/vs/loader.js"></script>
+  <script>
+    require.config({ paths: { vs: '/js/vendor/monaco/vs' } });
+  </script>
+  <script type="module" src="../js/pages/code_practice.js"></script>
+</body>
+
+</html>

@@ -7,9 +7,14 @@ from app.schemas.chat import ChatRequest, ChatResponse, UserStateSummary, Sentim
 from app.services.sentiment_analysis_service import SentimentAnalysisService
 from app.services.user_state_service import UserStateService
 from app.services.rag_service import RAGService
+from app.services.local_translation_service import translate
 from app.services.prompt_generator import PromptGenerator
 from app.services.llm_gateway import LLMGateway
 from app.services.content_loader import load_json_content  # 导入content_loader
+from app.services.course_content_resolver import (  # 内容来源：库优先，静态文件兜底
+    resolve_learning_content,
+    resolve_test_task,
+)
 from app.crud.crud_event import event as crud_event
 from app.crud.crud_chat_history import chat_history as crud_chat_history
 from app.schemas.chat import ChatHistoryCreate
@@ -100,29 +105,7 @@ class DynamicController:
             retrieved_knowledge = []
 
             # 步骤4: 加载内容（学习内容或测试任务）
-            content_title = None
-            loaded_content_json = None
-            if request.mode and request.content_id:
-                try:
-                    content_type = "learning_content" if request.mode == "learning" else "test_tasks"
-                    loaded_content = load_json_content(content_type, request.content_id)
-                    content_title = getattr(loaded_content, 'title', None) or getattr(loaded_content, 'topic_id', None)
-                    
-                    # 根据模式处理内容
-                    # 学习模式：排除 sc_all 字段；测试模式：保留完整JSON
-                    if request.mode == "learning":
-                        learning_content_dict = loaded_content.model_dump()
-                        learning_content_dict.pop('sc_all', None)
-                        loaded_content_json = json.dumps(learning_content_dict, ensure_ascii=False)
-                    else:
-                        loaded_content_json = loaded_content.model_dump_json()
-
-                except Exception as e:
-                    print(f"⚠️ 内容加载失败: {e}")
-                    loaded_content = None
-                    content_title = None
-            else:
-                loaded_content = None
+            content_title, loaded_content_json, loaded_content = self._load_content_for_prompt(request, db)
 
             # 在生成提示词前：递增求助/提问计数，使当前轮次即可反映最新次数
             try:
@@ -257,6 +240,32 @@ class DynamicController:
             return ChatResponse(
                 ai_response="I'm sorry, but a critical error occurred on our end. Please notify the research staff."
             )
+
+    def _load_content_for_prompt(self, request: ChatRequest, db: Session):
+        """按 mode 读取当前小节内容，供提示词注入。
+
+        内容来源交给 course_content_resolver：教师端生成的课程从库里取，
+        内置示例课程仍读静态 JSON。读不到就返回空上下文，不打断对话。
+        返回 (内容标题, 注入提示词的 JSON 串, 原始对象)。
+        """
+        if not (request.mode and request.content_id):
+            return None, None, None
+        try:
+            if request.mode == "learning":
+                loaded = resolve_learning_content(request.content_id, db)
+            else:
+                loaded = resolve_test_task(request.content_id, db)
+        except Exception as exc:
+            print(f"⚠️ 内容加载失败: {exc}")
+            return None, None, None
+
+        content_title = getattr(loaded, "title", None) or getattr(loaded, "topic_id", None)
+        # 学习模式排除 sc_all（元素白名单对讲解无用，白占 token）
+        if request.mode == "learning":
+            payload = loaded.model_dump()
+            payload.pop("sc_all", None)
+            return content_title, json.dumps(payload, ensure_ascii=False), loaded
+        return content_title, loaded.model_dump_json(), loaded
 
     @staticmethod
     def _build_user_state_summary(
@@ -398,8 +407,13 @@ class DynamicController:
         """
         
         try:
-            # 为演示链路跳过翻译，直接使用用户原始输入
-            translated_message = request.user_message
+            # 情感模型是英文语料训练的，中文输入先过本地小模型翻译成英文；
+            # 情感分析没启用时就不翻，省掉无谓的推理开销。译文只喂给情感分析，
+            # 回复生成仍用原始输入，避免中文对话被英文串味。
+            if self.sentiment_service:
+                translated_message = translate(request.user_message)
+            else:
+                translated_message = request.user_message
             # 步骤1: 获取或创建用户档案（使用UserStateService）
             profile, _ = self.user_state_service.get_or_create_profile(request.participant_id, db)
             # 步骤2: 情感分析
@@ -419,28 +433,7 @@ class DynamicController:
             # 步骤3: 为演示链路跳过RAG检索，直接走LLM
             retrieved_knowledge = []
             # 步骤4: 加载内容（学习内容或测试任务）
-            content_title = None
-            loaded_content_json = None
-            if request.mode and request.content_id:
-                try:
-                    content_type = "learning_content" if request.mode == "learning" else "test_tasks"
-                    loaded_content = load_json_content(content_type, request.content_id)
-                    content_title = getattr(loaded_content, 'title', None) or getattr(loaded_content, 'topic_id', None)
-                    
-                    # 根据模式处理内容
-                    # 学习模式：排除 sc_all 字段；测试模式：保留完整JSON
-                    if request.mode == "learning":
-                        learning_content_dict = loaded_content.model_dump()
-                        learning_content_dict.pop('sc_all', None)
-                        loaded_content_json = json.dumps(learning_content_dict, ensure_ascii=False)
-                    else:
-                        loaded_content_json = loaded_content.model_dump_json()
-                except Exception as e:
-                    print(f"⚠️ 内容加载失败: {e}")
-                    loaded_content = None
-                    content_title = None
-            else:
-                loaded_content = None
+            content_title, loaded_content_json, loaded_content = self._load_content_for_prompt(request, db)
             # 在生成提示词前：递增求助/提问计数，使当前轮次即可反映最新次数
             try:
                 self.user_state_service.handle_ai_help_request(request.participant_id, content_title)

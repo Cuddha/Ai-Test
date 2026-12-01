@@ -4,6 +4,8 @@ x-backend-common-env: &backend-common-env
   REDIS_HOST: ${REDIS_HOST:-redis}
   REDIS_PORT: ${REDIS_PORT:-6379}
   DATABASE_URL: ${DATABASE_URL:-sqlite:///./app/db/database.db}
+  # 编程题判题服务（oj-backend）的内部地址
+  OJ_JUDGE_URL: ${OJ_JUDGE_URL:-http://oj-backend:8000/api/run}
 
   TUTOR_OPENAI_API_KEY: ${TUTOR_OPENAI_API_KEY:-}
   TUTOR_OPENAI_API_BASE: ${TUTOR_OPENAI_API_BASE:-}
@@ -112,6 +114,28 @@ services:
       - backend_data:/app/backend/app/db
     restart: unless-stopped
 
+  # 算法练习（OJ）：独立判题服务，容器内自带 gcc/g++/python3
+  oj-backend:
+    build:
+      context: ./backend-src/oj
+      dockerfile: Dockerfile
+    image: adaptive-tutor-system/oj:competition-v1
+    container_name: ats-comp-oj
+    ports:
+      - "8201:8000"
+    environment:
+      # 复用主站 key；模型单独指定（判题解析只取 content）
+      - DEEPSEEK_API_KEY=${TUTOR_OPENAI_API_KEY:-}
+      - DEEPSEEK_MODEL=${OJ_DEEPSEEK_MODEL:-deepseek-chat}
+      - DEEPSEEK_BASE_URL=${TUTOR_OPENAI_API_BASE:-https://api.deepseek.com}
+    volumes:
+      - oj_data:/app/data
+    # 判题被打爆时只影响这个容器
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    pids_limit: 256
+    restart: unless-stopped
   frontend:
     build:
       context: ./frontend-src
@@ -129,3 +153,4 @@ volumes:
   redis_data:
   backend_data:
   archive_data:
+  oj_data:

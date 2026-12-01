@@ -187,14 +187,26 @@ websocket.subscribe("stream_end", (msg) => {
     // 绑定事件监听器
     this.bindEvents(mode, contentId, options);
 
-    // 从本地存储回放历史（若存在）
+    // 从本地存储回放历史（若存在）；replayHistory=false 时不回放，
+    // 避免把别的页面（比如学习页的 DOM 选中解读）聊出来的内容带进来
     try {
       const participantId = getParticipantId();
-      const history = participantId ? chatStorage.load(participantId) : [];
-      if (history && history.length > 0) {
-        // 有历史：清空默认示例消息，回放
+      const history = options.replayHistory === false
+        ? []
+        : (participantId ? chatStorage.load(participantId) : []);
+      // 历史严格按 contentId 隔离：换一门课/换一节就不带出旧内容。
+      // 早期记录没有 contentId，一律不恢复——宁可少回放，也不要串课。
+      const scoped = contentId
+        ? history.filter((msg) => msg.contentId === contentId)
+        : [];
+      if (scoped.length > 0) {
+        // 有历史：清空默认示例消息，回放（连续重复的同一条只留一条）
         this.messagesContainer.innerHTML = '';
-        for (const msg of history) {
+        let lastKey = '';
+        for (const msg of scoped) {
+          const key = `${msg.role}:${msg.content}`;
+          if (key === lastKey) continue;
+          lastKey = key;
           const sender = msg.role === 'user' ? 'user' : 'ai';
           this.addMessageToUI(sender, msg.content, { persist: false });
         }

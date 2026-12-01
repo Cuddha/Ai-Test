@@ -1,6 +1,9 @@
+import json
 import logging
+import os
 import re
 import time
+import urllib.request
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from types import SimpleNamespace
@@ -19,8 +22,13 @@ from celery.result import AsyncResult
 from app.services.sandbox_service import sandbox_service
 from app.services.user_state_service import UserStateService
 from app.services.content_loader import load_json_content
+from app.services.course_content_resolver import resolve_code_task, resolve_quiz, resolve_test_task
 from app.config.dependency_injection import get_user_state_service, get_db, get_redis_client
 from app.crud.crud_progress import progress as crud_progress
+from app.crud.crud_submission import submission as crud_submission
+from app.schemas.code_task import CodeRunRequest, CodeRunResponse
+from app.schemas.quiz import QuizQuestionResult, QuizSubmitRequest, QuizSubmitResponse
+from app.schemas.submission import SubmissionCreate
 from app.schemas.user_progress import UserProgressCreate
 from app.schemas.response import StandardResponse
 from app.tasks.db_tasks import save_progress_task, save_code_submission_task
@@ -96,9 +104,9 @@ def submit_test(
         queue='db_writer_queue'
     )
 
-    # 1. 加载测试内容
+    # 1. 加载测试内容（教师端生成的课程从库里取，内置示例课程读静态文件）
     try:
-        test_task_data = load_json_content("test_tasks", submission_in.topic_id)
+        test_task_data = resolve_test_task(submission_in.topic_id)
         checkpoints = test_task_data.checkpoints
     except HTTPException as e:
         if e.status_code == 404:
@@ -285,4 +293,182 @@ def preview_judge(submission_in: PreviewJudgeRequest) -> Any:
         metrics=PreviewMetrics(executionTime=elapsed_ms, totalTime=elapsed_ms),
         testCaseResults=results,
         message=evaluation.get("message"),
+    ))
+
+
+@router.post("/submit-quiz", response_model=StandardResponse[QuizSubmitResponse])
+def submit_quiz(req: QuizSubmitRequest, db: Session = Depends(get_db)) -> Any:
+    """提交选择题练习（同步判分）。
+
+    编程题走沙箱、异步回结果；选择题没有代码要跑，这里一次算完直接返回。
+    为了让「做练习」进入学情分析，会做三件事：
+      1. 往 submissions 落一条记录（选择题没有代码，答案以 JSON 存进 html_code）；
+      2. 整份练习作为一次 BKT 观测（达到 60% 记 correct）；
+      3. 及格则写一条学习进度。
+    """
+    quiz = resolve_quiz(req.topic_id, db)
+    questions = quiz.get("questions") or []
+    if not questions:
+        raise HTTPException(status_code=404, detail="本节还没有可判的练习题")
+
+    picked = {item.index: item.answer for item in req.answers}
+    results: list[QuizQuestionResult] = []
+    correct_count = 0
+    for index, question in enumerate(questions):
+        answer = int(question.get("answer"))
+        choice = picked.get(index)
+        is_correct = choice == answer
+        if is_correct:
+            correct_count += 1
+        results.append(QuizQuestionResult(
+            index=index,
+            correct=is_correct,
+            picked=choice,
+            answer=answer,
+            explanation=str(question.get("explanation") or ""),
+        ))
+
+    total = len(questions)
+    score = round(correct_count / total, 4) if total else 0.0
+    passed = score >= 0.6
+
+    # 1. 提交记录（选择题答案存 html_code，css/js 留空）
+    try:
+        crud_submission.create(db=db, obj_in=SubmissionCreate(
+            participant_id=req.participant_id,
+            topic_id=req.topic_id,
+            html_code=json.dumps({
+                "kind": "quiz",
+                "answers": [item.model_dump() for item in req.answers],
+                "correct": correct_count,
+                "total": total,
+            }, ensure_ascii=False),
+            css_code="",
+            js_code="",
+        ))
+    except Exception as exc:  # 记录失败不影响判分结果
+        logging.getLogger(__name__).warning("选择题提交记录写入失败: %s", exc)
+
+    # 2. BKT：一次练习作为一次观测，避免按题叠加把掌握度抬得过高
+    try:
+        # 这个工厂需要显式注入 redis 客户端（celery 侧是另一种无参写法）
+        get_user_state_service(get_redis_client()).update_bkt_on_submission(
+            participant_id=req.participant_id,
+            topic_id=req.topic_id,
+            is_correct=passed,
+        )
+    except Exception as exc:
+        logging.getLogger(__name__).warning("选择题 BKT 更新失败: %s", exc)
+
+    # 3. 及格才记进度，和编程题测试通过的口径一致
+    if passed:
+        try:
+            save_progress_task.apply_async(
+                args=[UserProgressCreate(
+                    participant_id=req.participant_id,
+                    topic_id=req.topic_id,
+                ).model_dump()],
+                queue='db_writer_queue',
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).warning("选择题进度写入失败: %s", exc)
+
+    return StandardResponse(code=200, data=QuizSubmitResponse(
+        topic_id=req.topic_id,
+        total=total,
+        correct=correct_count,
+        score=score,
+        passed=passed,
+        results=results,
+    ))
+
+
+@router.post("/run-code-task", response_model=StandardResponse[CodeRunResponse])
+def run_code_task(req: CodeRunRequest, db: Session = Depends(get_db)) -> Any:
+    """按本节自带的测试点判一道编程题。
+
+    判题交给独立的 OJ 服务（容器里带 gcc / g++ / javac），这里只负责：
+      1. 取题面里的 language 与 testCases，转发给 OJ 的 /api/run；
+      2. 落一条提交记录、更新 BKT（全通过记掌握）、通过则记进度。
+    """
+    task = resolve_code_task(req.topic_id, db)
+    language = task["language"]
+    cases = task.get("cases") or []
+
+    payload = json.dumps({
+        "language": language,
+        "code": req.code,
+        "tests": [{"input": c.get("input", ""), "output": c.get("expected", "")} for c in cases],
+        "time_limit_ms": 2000,
+        "memory_limit_mb": 256,
+    }, ensure_ascii=False).encode("utf-8")
+
+    judge_url = os.getenv("OJ_JUDGE_URL", "http://oj-backend:8000/api/run")
+    try:
+        request = urllib.request.Request(
+            judge_url, data=payload,
+            headers={"Content-Type": "application/json"}, method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=90) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:  # 判题服务不可用时不要让学生看到 500
+        logger = logging.getLogger(__name__)
+        logger.error("调用判题服务失败: %s", exc)
+        raise HTTPException(status_code=503, detail="判题服务暂时不可用，请稍后重试")
+
+    status = str(result.get("status") or "SE")
+    total = int(result.get("total") or len(cases))
+    passed_count = int(result.get("passed") or 0)
+    passed = status == "AC"
+
+    # 提交记录：和选择题一样，内容以 JSON 存 html_code
+    try:
+        crud_submission.create(db=db, obj_in=SubmissionCreate(
+            participant_id=req.participant_id,
+            topic_id=req.topic_id,
+            html_code=json.dumps({
+                "kind": "code_task",
+                "language": language,
+                "status": status,
+                "passed": passed,
+                "code": req.code[:20000],
+            }, ensure_ascii=False),
+            css_code="",
+            js_code="",
+        ))
+    except Exception as exc:
+        logging.getLogger(__name__).warning("编程题提交记录写入失败: %s", exc)
+
+    try:
+        get_user_state_service(get_redis_client()).update_bkt_on_submission(
+            participant_id=req.participant_id,
+            topic_id=req.topic_id,
+            is_correct=passed,
+        )
+    except Exception as exc:
+        logging.getLogger(__name__).warning("编程题 BKT 更新失败: %s", exc)
+
+    if passed:
+        try:
+            save_progress_task.apply_async(
+                args=[UserProgressCreate(
+                    participant_id=req.participant_id,
+                    topic_id=req.topic_id,
+                ).model_dump()],
+                queue='db_writer_queue',
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).warning("编程题进度写入失败: %s", exc)
+
+    return StandardResponse(code=200, data=CodeRunResponse(
+        topic_id=req.topic_id,
+        language=language,
+        status=status,
+        message=str(result.get("message") or ""),
+        passed=passed,
+        passed_count=passed_count,
+        total=total,
+        time_ms=int(result.get("time_ms") or 0),
+        memory_kb=int(result.get("memory_kb") or 0),
+        cases=result.get("cases") or [],
     ))
