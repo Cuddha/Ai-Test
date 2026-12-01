@@ -117,6 +117,7 @@ starlette==0.47.2
 sympy==1.14.0
 scikit-learn
 sentence-transformers
+sentencepiece==0.2.2  # 本地翻译小模型（MarianMT）分词器依赖
 tenacity==9.1.2
 tinycss2==1.4.0
 tokenizers==0.21.4

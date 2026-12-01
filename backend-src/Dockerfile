@@ -85,6 +85,11 @@ RUN ls -la /root/.cache/ms-playwright/
 # 设置环境变量
 ENV PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
 
+# 本地翻译小模型（MarianMT）的分词器：PyPI 镜像里拉不到 sentencepiece 时，
+# 用随仓库带的构建产物直接铺进 site-packages（与 python3.12 对应）
+COPY _vendor/py/sentencepiece /usr/local/lib/python3.12/site-packages/sentencepiece
+COPY _vendor/py/sentencepiece-0.2.2.dist-info /usr/local/lib/python3.12/site-packages/sentencepiece-0.2.2.dist-info
+
 # 暴露端口
 EXPOSE 8000
 
