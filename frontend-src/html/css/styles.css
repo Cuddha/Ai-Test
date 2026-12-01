@@ -1491,8 +1491,9 @@
     .ratio-16x9 {
         position: relative;
         width: 100%;
-        /* 16:9 高/宽 = 9/16 → 用 padding-top 支撑高度 */
-        padding-top: 56.25%;
+        /* 高度跟随父容器（预览区），不再用 width×56.25% 支撑，
+           否则宽 648 时只有 364 高，比预览区矮一截 */
+        height: 100%;
         background: transparent;
         overflow: hidden;
     }
@@ -1502,7 +1503,8 @@
         top: 0;
         left: 0;
         width: 100%;
-        height: 85%;
+        /* 原来是 85%，底部会留一条白边 */
+        height: 100%;
         border: none;
         display: block;
     }
@@ -3220,4 +3222,780 @@
     .test-page .top-header {
         margin-bottom: 0;
         /* 移除底部边距 */
+    }
+
+/* ==================== 入口页：课程选择下拉框 ==================== */
+/* 课程不再用卡片墙展示，改成表单里的一行下拉框，占满整行 */
+.form-section > .input-row:first-child {
+    grid-template-columns: 1fr;
+}
+
+.ui-select-group {
+    width: 100%;
+}
+
+.ui-select-hint {
+    margin: -4px 0 var(--spacing-sm);
+    font-size: var(--font-size-xs);
+    color: var(--text-light);
+    text-align: left;
+}
+
+/* 练习入口置灰：本节既没有选择题也没有编程题时，按钮不可点 */
+.btn:disabled,
+.btn.is-disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    filter: grayscale(0.2);
+}
+
+/* ==================== 入口页：自定义课程下拉 ==================== */
+/* 原生 <select> 的弹层由系统绘制，圆角和选中态改不动，所以换成自定义列表 */
+.ui-select-trigger {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: var(--spacing-md) var(--spacing-lg) var(--spacing-md) var(--spacing-2xl);
+    font-family: inherit;
+    font-size: var(--font-size-base);
+    color: var(--text-color);
+    text-align: left;
+    background: #fff;
+    border: 2px solid var(--border-color);
+    border-radius: var(--border-radius-lg);
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ui-select-trigger:hover {
+    border-color: var(--secondary-color);
+}
+
+.ui-select-trigger:focus-visible,
+.ui-select-trigger.is-open {
+    outline: none;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+.ui-select-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.ui-select-label.is-placeholder {
+    color: #9aa3b2;
+}
+
+.ui-select-caret {
+    flex: 0 0 auto;
+    color: var(--text-light);
+    transition: transform 0.18s ease;
+}
+
+.ui-select-trigger.is-open .ui-select-caret {
+    transform: rotate(180deg);
+}
+
+.ui-select-menu {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid #e6eaf3;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+.ui-select-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--text-color);
+    cursor: pointer;
+}
+
+.ui-select-option:hover,
+.ui-select-option.is-active {
+    background: #eef2ff;
+}
+
+.ui-select-option.is-selected {
+    color: var(--primary-color);
+    font-weight: 600;
+}
+
+.ui-select-option-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.ui-select-option-meta {
+    display: block;
+    font-size: var(--font-size-xs);
+    font-weight: 400;
+    color: var(--text-light);
+    margin-top: 1px;
+}
+
+.ui-select-check {
+    flex: 0 0 auto;
+    visibility: hidden;
+    color: var(--primary-color);
+}
+
+.ui-select-option.is-selected .ui-select-check {
+    visibility: visible;
+}
+
+/* 下拉菜单需要溢出卡片显示，首页容器默认 overflow:hidden 会把它裁掉；
+   裁掉的圆角由标题栏自己补回来 */
+.index-container {
+    overflow: visible;
+}
+
+.index-container>.panel-header {
+    border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
+}
+
+.ui-select-menu {
+    max-height: min(320px, 46vh);
+}
+
+/* 下拉列表：细滚动条 + 高度对齐整行，避免最后一行被截一半又看不出可滚动 */
+.ui-select-menu {
+    max-height: 292px;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+.ui-select-menu::-webkit-scrollbar {
+    width: 6px;
+}
+
+.ui-select-menu::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+}
+
+.ui-select-menu::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* 被升级的原生 select 只当值容器，视觉上完全隐藏 */
+.ui-select-native {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+    border: 0;
+}
+
+/* ==================== 入口页：内容超出视口时允许滚动 ==================== */
+/* .content-container 默认 height:100vh + overflow:hidden，生成课程的进度面板
+   会把页面撑高，底部被直接裁掉；这里只对入口页放开纵向滚动，并改为顶部对齐，
+   否则内容变高时垂直居中会让顶部顶到标题栏下面。 */
+.entry-page .content-container {
+    align-items: flex-start;
+    overflow-y: auto;
+}
+
+.entry-page .entry-container {
+    align-items: flex-start;
+    min-height: auto;
+    padding-top: var(--spacing-lg);
+    padding-bottom: var(--spacing-xl);
+}
+
+/* 入口页滚动条收细，避免小溢出时出现粗滚动条 */
+.entry-page .content-container {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+.entry-page .content-container::-webkit-scrollbar {
+    width: 8px;
+}
+
+.entry-page .content-container::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+/* 下拉文字左对齐：入口页的容器是居中的，不显式声明会被继承成居中对齐 */
+.ui-select-trigger,
+.ui-select-label,
+.ui-select-option,
+.ui-select-option-text {
+    text-align: left;
+}
+
+/* 知识点面板展开后的返回按钮：平时不占位，展开时才出现 */
+.level-back-btn {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    padding: 3px 10px;
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    color: #fff;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.16s ease;
+}
+
+.level-back-btn:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+.knowledge-panel.expanded .level-back-btn {
+    display: inline-flex;
+}
+
+/* 翻译按钮目前没有实现（无事件绑定、后端也无接口），先隐藏避免误点 */
+#language-toggle,
+#language-toggle-test {
+    display: none !important;
+}
+
+/* OJ 各页之间的跳转按钮：与 back-button 同款，但用 <a> 承载 */
+.oj-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+}
+
+/* display:inline-flex 会盖掉 [hidden] 的默认隐藏，显式补回来 */
+.oj-nav-link[hidden] {
+    display: none !important;
+}
+
+/* 入口页表单：单列输入（课程下拉、昵称各占一整行） */
+.input-row.is-single {
+    grid-template-columns: 1fr;
+}
+    /* ============================================================
+       小节 / 章节反馈弹窗样式
+       ============================================================ */
+
+    .feedback-modal {
+        z-index: 1100;
+        /* flex 居中弹窗（覆盖内联 display:block） */
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        box-sizing: border-box;
+        background-color: rgba(0, 0, 0, 0.45);
+    }
+
+    /* 覆盖 .modal-content iconify-icon 的 display:block，让内联图标正常排列 */
+    .feedback-content iconify-icon {
+        display: inline-flex;
+        margin: 0;
+        vertical-align: middle;
+    }
+
+    .feedback-modal .feedback-content {
+        margin: 0;
+        padding: 0;
+        width: 520px;
+        max-width: 92vw;
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+        text-align: left;
+        border-radius: var(--border-radius-xl);
+        box-shadow: 0 20px 60px -10px rgba(0, 0, 0, 0.25), 0 8px 20px -6px rgba(0, 0, 0, 0.15);
+        animation: fb-fade-in 0.3s ease;
+    }
+
+    @keyframes fb-fade-in {
+        from { opacity: 0; transform: translateY(20px) scale(0.96); }
+        to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ---------- 头部 ---------- */
+    .feedback-header {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-sm);
+        padding: var(--spacing-lg) var(--spacing-xl);
+        background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+        color: #fff;
+        border-radius: var(--border-radius-xl) var(--border-radius-xl) 0 0;
+    }
+
+    .feedback-header-left {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-sm);
+    }
+
+    .feedback-header-left iconify-icon {
+        color: #fff;
+    }
+
+    .feedback-header h2 {
+        font-size: var(--font-size-lg);
+        font-weight: 700;
+        color: #fff;
+        margin: 0;
+    }
+
+    .feedback-topic-label {
+        margin-left: auto;
+        font-size: var(--font-size-xs);
+        color: rgba(255, 255, 255, 0.85);
+        background: rgba(255, 255, 255, 0.15);
+        padding: 2px 10px;
+        border-radius: 20px;
+        white-space: nowrap;
+    }
+
+    .feedback-close {
+        background: none;
+        border: none;
+        color: rgba(255, 255, 255, 0.8);
+        font-size: 24px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 4px;
+        transition: color 0.2s;
+    }
+
+    .feedback-close:hover {
+        color: #fff;
+    }
+
+    /* ---------- 步骤指示器 ---------- */
+    .feedback-stepper {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: var(--spacing-md) var(--spacing-xl);
+        background: #f8fafc;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .fb-step {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .fb-step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #e2e8f0;
+        color: var(--text-light);
+        font-size: var(--font-size-sm);
+        font-weight: 700;
+        transition: all 0.3s ease;
+    }
+
+    .fb-step-name {
+        font-size: var(--font-size-sm);
+        color: var(--text-light);
+        transition: color 0.3s ease;
+    }
+
+    .fb-step.is-active .fb-step-num {
+        background: var(--primary-color);
+        color: #fff;
+        box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.15);
+    }
+
+    .fb-step.is-active .fb-step-name {
+        color: var(--primary-color);
+        font-weight: 600;
+    }
+
+    .fb-step.is-done .fb-step-num {
+        background: var(--success-color);
+        color: #fff;
+    }
+
+    .fb-step.is-done .fb-step-name {
+        color: var(--success-color);
+    }
+
+    .fb-step-line {
+        width: 48px;
+        height: 2px;
+        background: #e2e8f0;
+        margin: 0 var(--spacing-sm);
+        border-radius: 2px;
+    }
+
+    /* ---------- 面板 ---------- */
+    .feedback-body {
+        padding: var(--spacing-xl);
+    }
+
+    .fb-panel {
+        display: none;
+    }
+
+    .fb-panel.is-active {
+        display: block;
+        animation: fb-panel-in 0.35s ease;
+    }
+
+    @keyframes fb-panel-in {
+        from { opacity: 0; transform: translateX(16px); }
+        to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .fb-panel-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--font-size-lg);
+        font-weight: 700;
+        color: var(--text-color);
+        margin-bottom: var(--spacing-sm);
+    }
+
+    .fb-panel-title iconify-icon {
+        color: var(--primary-color);
+    }
+
+    .fb-hint {
+        font-size: var(--font-size-sm);
+        color: var(--text-light);
+        margin-bottom: var(--spacing-md);
+    }
+
+    /* ---------- 星星 ---------- */
+    .fb-star {
+        font-size: 36px;
+        color: #e2e8f0;
+        transition: all 0.2s ease;
+        line-height: 1;
+        display: inline-block;
+    }
+
+    .fb-star-filled {
+        color: #fbbf24;
+        text-shadow: 0 2px 6px rgba(251, 191, 36, 0.4);
+    }
+
+    .fb-star-half {
+        background: linear-gradient(90deg, #fbbf24 50%, #e2e8f0 50%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .fb-stars-input-wrap {
+        display: flex;
+        gap: 4px;
+        justify-content: center;
+        padding: var(--spacing-sm) 0;
+    }
+
+    .fb-star-input {
+        cursor: pointer;
+        font-size: 40px;
+    }
+
+    .fb-star-input:hover {
+        transform: scale(1.15);
+    }
+
+    .fb-star-hover {
+        color: #fcd34d;
+    }
+
+    .fb-star-selected {
+        color: #fbbf24;
+        text-shadow: 0 2px 6px rgba(251, 191, 36, 0.4);
+    }
+
+    .fb-star-pop {
+        animation: fb-star-pop 0.4s ease;
+    }
+
+    @keyframes fb-star-pop {
+        0%   { transform: scale(1); }
+        50%  { transform: scale(1.35); }
+        100% { transform: scale(1); }
+    }
+
+    .fb-shake {
+        animation: fb-shake 0.4s ease;
+    }
+
+    @keyframes fb-shake {
+        0%, 100% { transform: translateX(0); }
+        20%  { transform: translateX(-8px); }
+        40%  { transform: translateX(8px); }
+        60%  { transform: translateX(-6px); }
+        80%  { transform: translateX(6px); }
+    }
+
+    .fb-self-label {
+        text-align: center;
+        font-size: var(--font-size-sm);
+        color: var(--text-light);
+        margin-top: var(--spacing-sm);
+        min-height: 20px;
+    }
+
+    /* ---------- 系统评价区域 ---------- */
+    .fb-final-box {
+        background: #f8fafc;
+        border: 1px solid var(--border-color);
+        border-radius: var(--border-radius-lg);
+        padding: var(--spacing-md);
+        margin-top: var(--spacing-md);
+    }
+
+    .fb-final-score {
+        text-align: center;
+        font-size: var(--font-size-base);
+        color: var(--text-light);
+        margin-bottom: var(--spacing-md);
+        padding-bottom: var(--spacing-md);
+        border-bottom: 1px dashed var(--border-color);
+    }
+
+    .fb-final-strong {
+        font-size: var(--font-size-2xl);
+        font-weight: 800;
+        color: var(--primary-color);
+    }
+
+    /* ---------- 对比行 ---------- */
+    .fb-compare-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--spacing-md);
+        margin-bottom: var(--spacing-md);
+    }
+
+    .fb-compare-item {
+        text-align: center;
+    }
+
+    .fb-compare-name {
+        display: block;
+        font-size: var(--font-size-xs);
+        color: var(--text-light);
+        margin-bottom: 2px;
+    }
+
+    .fb-compare-score {
+        display: block;
+        font-size: var(--font-size-xl);
+        font-weight: 700;
+        color: var(--text-color);
+    }
+
+    .fb-compare-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        font-size: 18px;
+        font-weight: 800;
+        color: #fff;
+    }
+
+    .fb-compare-eq {
+        background: var(--success-color);
+    }
+
+    .fb-compare-up {
+        background: var(--warning-color);
+    }
+
+    .fb-compare-down {
+        background: var(--secondary-color);
+    }
+
+    .fb-badge-pop {
+        animation: fb-badge-pop 0.5s ease;
+    }
+
+    @keyframes fb-badge-pop {
+        0%   { transform: scale(0.5); opacity: 0; }
+        60%  { transform: scale(1.2); opacity: 1; }
+        100% { transform: scale(1); }
+    }
+
+    .fb-compare-text {
+        font-size: var(--font-size-sm);
+        color: var(--text-light);
+        text-align: center;
+        margin-bottom: var(--spacing-md);
+        line-height: 1.6;
+    }
+
+    /* ---------- 错误总结 / 激励文本块 ---------- */
+    .fb-final-block {
+        margin-top: var(--spacing-md);
+    }
+
+    .fb-box-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--font-size-sm);
+        font-weight: 700;
+        color: var(--text-color);
+        margin-bottom: var(--spacing-xs);
+    }
+
+    .fb-box-title iconify-icon {
+        color: var(--error-color);
+    }
+
+    .fb-final-block:last-of-type .fb-box-title iconify-icon {
+        color: var(--success-color);
+    }
+
+    .fb-box-content {
+        font-size: var(--font-size-sm);
+        color: var(--text-light);
+        line-height: 1.7;
+        background: #fff;
+        border-radius: var(--border-radius-md);
+        padding: var(--spacing-sm) var(--spacing-md);
+        border: 1px solid var(--border-color);
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    /* ---------- 结束语 ---------- */
+    .fb-thanks {
+        margin-top: var(--spacing-lg);
+        padding: var(--spacing-md);
+        background: linear-gradient(135deg, rgba(79, 70, 229, 0.06), rgba(167, 139, 250, 0.06));
+        border-radius: var(--border-radius-md);
+        font-size: var(--font-size-sm);
+        color: var(--text-light);
+        text-align: center;
+        line-height: 1.6;
+    }
+
+    /* ---------- 底部按钮 ---------- */
+    .feedback-actions {
+        display: flex;
+        gap: var(--spacing-sm);
+        justify-content: flex-end;
+        padding: var(--spacing-md) var(--spacing-xl);
+        border-top: 1px solid var(--border-color);
+        background: #f8fafc;
+        border-radius: 0 0 var(--border-radius-xl) var(--border-radius-xl);
+    }
+
+    .fb-btn {
+        padding: var(--spacing-sm) var(--spacing-lg);
+        border-radius: var(--border-radius-md);
+        font-size: var(--font-size-sm);
+        font-weight: 600;
+        cursor: pointer;
+        border: none;
+        transition: all 0.2s ease;
+        min-width: 90px;
+    }
+
+    .fb-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    .fb-btn-ghost {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid var(--border-color);
+    }
+
+    .fb-btn-ghost:hover {
+        background: #e2e8f0;
+        transform: translateY(-1px);
+    }
+
+    .fb-btn-primary {
+        background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+        color: #fff;
+        box-shadow: 0 4px 12px -2px rgba(79, 70, 229, 0.4);
+    }
+
+    .fb-btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px -2px rgba(79, 70, 229, 0.5);
+    }
+
+    /* ---------- 只读星星（展示用） ---------- */
+    .fb-final-score .fb-star {
+        font-size: 20px;
+    }
+
+    /* ---------- 响应式 ---------- */
+    @media (max-width: 540px) {
+        .feedback-modal {
+            padding: 8px;
+        }
+
+        .feedback-modal .feedback-content {
+            margin: 0;
+            width: 96vw;
+            max-height: calc(100vh - 16px);
+        }
+
+        .feedback-stepper {
+            flex-wrap: wrap;
+            gap: var(--spacing-xs);
+        }
+
+        .fb-step-line {
+            width: 24px;
+        }
+
+        .fb-star-input {
+            font-size: 32px;
+        }
+
+        .fb-compare-row {
+            gap: var(--spacing-sm);
+        }
+
+        .feedback-actions {
+            flex-direction: column;
+        }
+
+        .fb-btn {
+            width: 100%;
+        }
     }

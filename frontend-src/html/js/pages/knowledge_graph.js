@@ -14,6 +14,18 @@ tracker.init({
 
 // 初始化应用
 document.addEventListener('DOMContentLoaded', async () => {
+    // 图谱页是独立入口，之前没有任何回退方式。
+    // 从学习页点「返回」会到这里，所以有站内来源就按历史回退，否则回入口页
+    // （直接在新标签页打开时 history 里没有上一页，回退会落到空白页）。
+    document.getElementById('backButton')?.addEventListener('click', () => {
+        const referrer = document.referrer || '';
+        if (referrer.includes('/pages/') && window.history.length > 1) {
+            window.history.back();
+        } else {
+            window.location.href = '/pages/index.html';
+        }
+    });
+
   trackReferrer();
   // 设置标题点击跳转到首页
   setupHeaderTitle('/pages/knowledge_graph.html');

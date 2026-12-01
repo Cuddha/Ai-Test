@@ -29,3 +29,6 @@
 - `ENABLE_SENTIMENT_ANALYSIS` (`true`/`false`)
 - `ENABLE_CLUSTERING_SERVICE` (`true`/`false`)
 - `ENABLE_TRANSLATION_SERVICE` (`true`/`false`)
+
+- `OJ_JUDGE_URL`：编程题判题地址，默认 `http://oj-backend:8000/api/run`（独立判题容器地址）
+- `SYNCOJ_DB`：判题服务 SQLite 路径，默认落在后端数据卷 `app/db/syncoj.db`
