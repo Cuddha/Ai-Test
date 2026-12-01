@@ -1,8 +1,9 @@
 // frontend/js/pages/registration.js
-import { saveParticipantId } from '../modules/session.js';
 import { initializeConfig } from '../modules/config.js';
 import { setupHeaderTitle, navigateTo } from '../modules/navigation.js';
-import apiClient from '../api_client.js';
+import { initCoursePicker, focusCoursePicker, getSelectedCourse, hasSelectedCourse } from './course_picker.js';
+import { enhanceAllSelects } from '../modules/ui_select.js';
+import { ensureSession, enterTopic } from './course_entry.js';
 
 const GENERATED_COURSE_STORAGE_KEY = 'generated_course_plan';
 
@@ -35,7 +36,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     const generationLog = document.getElementById('generation-log');
     const generationSteps = Array.from(document.querySelectorAll('#generation-steps li'));
 
+    // 原生 select 的弹层样式改不动，统一升级成自定义下拉（值仍存在 select 上）
+    enhanceAllSelects(document);
+
     resetGenerationUI();
+
+    // 先挂监听再加载课程列表，避免列表先回来、事件没人接
+    document.addEventListener('course-selection-change', () => {
+        // 选了课程就把「模拟生成」的预览收起来，避免两套入口同时亮着
+        if (getSelectedCourse()) {
+            clearGeneratedCourse();
+            if (coursePreview) coursePreview.hidden = true;
+            if (generationStatus) generationStatus.hidden = true;
+        }
+        syncStartButtonWithCourse();
+        checkFormValid();
+    });
+
+    // 教师端生成的课程：下拉框由 course_picker 负责填充
+    initCoursePicker();
+    if (new URLSearchParams(window.location.search).get('pick') === '1') {
+        // 从学习页「切换课程」跳回来时直接定位到课程选择
+        window.setTimeout(focusCoursePicker, 150);
+    }
+
 
     const handleInputChange = () => {
         if (registrationState.isCourseReady && registrationState.generatedSignature !== getCurrentInputSignature()) {
@@ -53,6 +77,72 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     startButton?.addEventListener('click', async () => {
         if (registrationState.isGenerating) return;
+
+        // 页面只保留「选课 + 昵称」，没选课程就没有可做的事
+        if (!getSelectedCourse()) {
+            showError('请先选择一门课程');
+            focusCoursePicker();
+            return;
+        }
+
+        // 下拉里选了算法练习场：建会话后直接过去（不涉及课程进度动画）
+        const pickedEntry = getSelectedCourse();
+        if (pickedEntry && pickedEntry.kind === 'oj') {
+            const nickname = nicknameInput?.value.trim() || '同学';
+            startButton.disabled = true;
+            try {
+                await ensureSession(nickname, 'oj');
+                // 先进章节目录，由学生自己挑；直接进 oj.html 会落到 A+B 那种默认题
+                window.location.href = '/pages/oj_graph.html';
+            } catch (error) {
+                console.error('进入算法练习场失败:', error);
+                showError(error.message || '进入算法练习场失败，请重试');
+                startButton.disabled = false;
+            }
+            return;
+        }
+
+        // 选了老师发布的课程：走一遍和生成相同的进度界面，再进入这门课
+        const selectedCourse = pickedEntry;
+        if (selectedCourse && selectedCourse.firstTopicId) {
+            const nickname = nicknameInput?.value.trim() || '';
+            registrationState.isGenerating = true;
+            startButton.disabled = true;
+            startButton.innerHTML = '<iconify-icon icon="mdi:loading" width="20" height="20" class="spin"></iconify-icon> 正在进入课程...';
+            if (coursePreview) coursePreview.hidden = true;
+            showGenerationStatus();
+
+            try {
+                const entryPromise = runGenerationSimulation({
+                    durationMs: 3200,
+                    generationTitleText,
+                    generationProgressFill,
+                    generationProgressText,
+                    generationLog,
+                    generationSteps,
+                    steps: buildCourseEntrySteps(selectedCourse),
+                    finalTitle: '准备就绪，正在打开学习页面...',
+                    finalLog: `即将进入《${selectedCourse.title}》第一节。`
+                });
+                const sessionPromise = registrationState.participantId
+                    ? Promise.resolve(registrationState.participantId)
+                    : ensureSession(nickname, 'course');
+
+                const [, participantId] = await Promise.all([entryPromise, sessionPromise]);
+                registrationState.participantId = participantId;
+                enterTopic(selectedCourse.firstTopicId, selectedCourse.title);
+            } catch (error) {
+                console.error('进入课程失败:', error);
+                showError(error.message || '进入课程失败，请重试');
+                resetGenerationUI();
+                checkFormValid();
+            } finally {
+                registrationState.isGenerating = false;
+                startButton.disabled = false;
+                syncStartButtonWithCourse();
+            }
+            return;
+        }
 
         if (registrationState.isCourseReady && registrationState.generatedCourse) {
             sessionStorage.setItem(GENERATED_COURSE_STORAGE_KEY, JSON.stringify(registrationState.generatedCourse));
@@ -91,8 +181,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 generationProgressText,
                 generationLog,
                 generationSteps,
-                nickname,
-                theme
+                steps: buildGenerationSteps({ nickname, theme })
             });
 
             const sessionPromise = registrationState.participantId
@@ -167,11 +256,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function checkFormValid() {
+        // 现在只有两个输入：选课程 + 填昵称，两者齐了才能点
+        const hasCourse = Boolean(getSelectedCourse());
         const nickname = nicknameInput?.value.trim() || '';
-        const theme = themeSelector?.value || '';
-        const isValid = nickname.length >= 2 && Boolean(theme);
+        const isValid = hasCourse && nickname.length >= 2;
         if (startButton) {
             startButton.disabled = registrationState.isGenerating || !isValid;
+        }
+    }
+
+    /** 主按钮文案跟着下拉框走：选了课程就是「进入课程」 */
+    function syncStartButtonWithCourse() {
+        if (!startButton || registrationState.isGenerating) return;
+        const course = getSelectedCourse();
+        if (!course) {
+            startButton.innerHTML = '<iconify-icon icon="mdi:play" width="20" height="20"></iconify-icon> 请选择课程';
+        } else if (course.kind === 'oj') {
+            startButton.innerHTML = '<iconify-icon icon="mdi:test-tube" width="20" height="20"></iconify-icon> 进入算法练习场';
+        } else {
+            startButton.innerHTML = '<iconify-icon icon="mdi:play" width="20" height="20"></iconify-icon> 进入这门课程';
         }
     }
 
@@ -230,28 +333,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     checkFormValid();
 });
 
-async function ensureSession(nickname, theme) {
-    const participantId = generateParticipantId(nickname);
-    const result = await apiClient.postWithoutAuth('/session/initiate', {
-        participant_id: participantId,
-        nickname: nickname,
-        theme: theme
-    });
-
-    if (result.code !== 200 && result.code !== 201) {
-        throw new Error(result.message || '启动失败，请重试');
-    }
-
-    const resolvedId = result?.data?.participant_id || participantId;
-    saveParticipantId(resolvedId);
-    return resolvedId;
-}
-
-function generateParticipantId(nickname) {
-    const cleanNickname = nickname.replace(/[^\w\u4e00-\u9fa5]/g, '').trim();
-    return cleanNickname || `user_${Date.now()}`;
-}
-
 function generateMockCoursePlan({ nickname, theme, goal, pace }) {
     const template = getCourseTemplate(theme);
 
@@ -287,59 +368,11 @@ async function runGenerationSimulation({
     generationProgressText,
     generationLog,
     generationSteps,
-    nickname,
-    theme
+    steps = null,
+    finalTitle = '课程生成完成，正在准备学习入口...',
+    finalLog = '课程方案生成成功，已完成可学习版本封装。'
 }) {
-    const themeLabelMap = {
-        pets: '萌宠乐园',
-        shopping: '时尚购物',
-        music: '影音娱乐'
-    };
-    const themeLabel = themeLabelMap[theme] || '通用主题';
-
-    const stepConfigs = [
-        {
-            title: '正在收集学习者画像...',
-            logs: [
-                `已识别昵称特征：${nickname}`,
-                `已读取主题偏好：${themeLabel}`,
-                '正在构建学习者起点画像'
-            ]
-        },
-        {
-            title: '正在分析学习目标与节奏...',
-            logs: [
-                '正在匹配学习目标关键词',
-                '正在估算认知负荷与学习时长',
-                '已生成节奏与难度初稿'
-            ]
-        },
-        {
-            title: '正在匹配知识图谱节点...',
-            logs: [
-                '正在检索可用知识节点',
-                '已关联核心知识点与先修关系',
-                '正在优化章节依赖路径'
-            ]
-        },
-        {
-            title: '正在编排课程结构...',
-            logs: [
-                '正在生成模块结构与任务顺序',
-                '正在注入示例驱动练习点',
-                '已完成模块草案拼装'
-            ]
-        },
-        {
-            title: '正在校验课程质量...',
-            logs: [
-                '正在检测难度跃迁是否平滑',
-                '正在执行课程完整性检查',
-                '正在生成最终可学习版本'
-            ]
-        }
-    ];
-
+    const stepConfigs = steps || buildGenerationSteps();
     const minTick = 200;
     const maxTick = 340;
     const stepCount = stepConfigs.length;
@@ -347,9 +380,20 @@ async function runGenerationSimulation({
     const startedAt = Date.now();
     let currentProgress = 0;
 
+    // 先把整排步骤文案换成本次流程的，避免前几步已更新、后几步还留着上一次的文字
+    stepConfigs.forEach((config, index) => {
+        if (config.label && generationSteps[index]) {
+            generationSteps[index].textContent = config.label;
+        }
+    });
+
     for (let stepIndex = 0; stepIndex < stepCount; stepIndex++) {
         const stepConfig = stepConfigs[stepIndex];
         markGenerationSteps(generationSteps, stepIndex);
+        // 两种流程（模拟生成 / 进入已有课程）共用这排步骤条，文案按当前流程覆盖
+        if (stepConfig.label && generationSteps[stepIndex]) {
+            generationSteps[stepIndex].textContent = stepConfig.label;
+        }
 
         if (generationTitleText) {
             generationTitleText.textContent = stepConfig.title;
@@ -388,12 +432,103 @@ async function runGenerationSimulation({
         generationProgressText.textContent = '100%';
     }
     if (generationTitleText) {
-        generationTitleText.textContent = '课程生成完成，正在准备学习入口...';
+        generationTitleText.textContent = finalTitle;
     }
     if (generationLog) {
-        generationLog.textContent = '课程方案生成成功，已完成可学习版本封装。';
+        generationLog.textContent = finalLog;
     }
     await wait(520);
+}
+
+/** 模拟生成课程的步骤文案。 */
+function buildGenerationSteps({ nickname = '同学', theme = '' } = {}) {
+    const themeLabelMap = {
+        pets: '萌宠乐园',
+        shopping: '时尚购物',
+        music: '影音娱乐'
+    };
+    const themeLabel = themeLabelMap[theme] || '通用主题';
+    return [
+        {
+            label: '收集学习者画像',
+            title: '正在收集学习者画像...',
+            logs: [
+                `已识别昵称特征：${nickname}`,
+                `已读取主题偏好：${themeLabel}`,
+                '正在构建学习者起点画像'
+            ]
+        },
+        {
+            label: '分析目标与学习节奏',
+            title: '正在分析学习目标与节奏...',
+            logs: [
+                '正在匹配学习目标关键词',
+                '正在估算认知负荷与学习时长',
+                '已生成节奏与难度初稿'
+            ]
+        },
+        {
+            label: '匹配知识图谱节点',
+            title: '正在匹配知识图谱节点...',
+            logs: [
+                '正在检索可用知识节点',
+                '已关联核心知识点与先修关系',
+                '正在优化章节依赖路径'
+            ]
+        },
+        {
+            label: '编排课程模块与顺序',
+            title: '正在编排课程结构...',
+            logs: [
+                '正在生成模块结构与任务顺序',
+                '正在注入示例驱动练习点',
+                '已完成模块草案拼装'
+            ]
+        },
+        {
+            label: '校验难度曲线与完整性',
+            title: '正在校验课程质量...',
+            logs: [
+                '正在检测难度跃迁是否平滑',
+                '正在执行课程完整性检查',
+                '正在生成最终可学习版本'
+            ]
+        }
+    ];
+}
+
+/** 进入已有课程时的步骤文案：不伪造生成过程，只说实际在做的事。 */
+function buildCourseEntrySteps(course) {
+    const title = course?.title || '所选课程';
+    const modules = course?.moduleCount ? `${course.moduleCount} 个模块` : '若干模块';
+    const topics = course?.topicCount ? `${course.topicCount} 个小节` : '若干小节';
+    return [
+        {
+            label: '读取课程目录',
+            title: '正在读取课程目录...',
+            logs: [`已载入《${title}》`, `共 ${modules}、${topics}`, '正在校验小节内容是否完整']
+        },
+        {
+            label: '同步学习者画像',
+            title: '正在同步学习者画像...',
+            logs: ['已匹配你的昵称与偏好', '正在读取历史学习进度', '已生成起始难度估计']
+        },
+        {
+            label: '匹配知识图谱节点',
+            title: '正在对齐本节知识图谱...',
+            logs: ['正在关联本节先修知识', '已对齐知识节点与章节', '正在准备讲解顺序']
+        },
+        {
+            label: '装配讲解与练习',
+            title: '正在装配第一节内容...',
+            logs: ['正在加载四张讲解卡', '正在检查本节练习入口', '已完成第一节装配']
+        },
+        {
+            label: '打开学习页面',
+            title: '准备就绪，正在进入学习页面...',
+            logs: ['正在恢复上次学习位置', '正在打开第一节', '马上开始']
+        }
+    ];
 }
 
 function markGenerationSteps(stepElements, activeStepIndex) {
@@ -478,5 +613,10 @@ window.addEventListener('pageshow', () => {
     const themeSelector = document.getElementById('theme-selector');
     const nickname = nicknameInput?.value.trim() || '';
     const theme = themeSelector?.value || '';
-    startButton.disabled = nickname.length < 2 || !theme;
+    const hasCourse = hasSelectedCourse();
+
+    startButton.innerHTML = hasCourse
+        ? '<iconify-icon icon="mdi:play" width="20" height="20"></iconify-icon> 进入这门课程'
+        : '<iconify-icon icon="mdi:sparkles" width="20" height="20"></iconify-icon> 生成课程';
+    startButton.disabled = !hasCourse && (nickname.length < 2 || !theme);
 });

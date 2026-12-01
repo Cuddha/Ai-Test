@@ -257,11 +257,38 @@ async function loadAllData(topicId) {
     // 设置全局变量
     allowedElements = elementsData;
 
+    // 练习入口的依据：有选择题 → 答题页；只有 Web 编程题 → 原测试页；都没有 → 置灰
+    window.currentTopicFlags = {
+        hasTest: topicContent.has_test !== false && topicContent.has_test !== undefined
+            ? Boolean(topicContent.has_test)
+            : true,
+        hasQuiz: Boolean(topicContent.has_quiz),
+        hasCode: Boolean(topicContent.has_code)
+    };
+    applyPracticeButtonState(window.currentTopicFlags);
+
     console.log('[MainApp] 数据加载完成:', {
         topicContent: topicContent.title,
         elementsCount: elementsData.current.length,
         progress: userProgress?.data?.completed_topics?.length || 0
     });
+}
+
+/** 学习页底部「开始练习」：按本节到底有没有可做的练习决定可点性 */
+function applyPracticeButtonState(flags) {
+    const button = document.getElementById('start-test-button');
+    if (!button || !flags) return;
+    const available = flags.hasCode || flags.hasQuiz || flags.hasTest;
+    button.disabled = !available;
+    if (!available) {
+        button.title = '本节还没有可用的练习';
+        button.classList.add('is-disabled');
+    } else {
+        button.title = flags.hasCode
+            ? '进入本节编程练习（在线判题）'
+            : (flags.hasQuiz ? '做本节的选择题练习' : '进入本节编程练习');
+        button.classList.remove('is-disabled');
+    }
 }
 
 // 获取学习内容数据
@@ -300,6 +327,12 @@ async function fetchUserProgress() {
 async function initializeModules(topicId) {
     // 初始化知识点模块
     knowledgeModule = new KnowledgeModule();
+
+    // 展开态下的显式返回：复用模块自己的收起逻辑
+    document.getElementById('collapseLevelBtn')?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        knowledgeModule.collapseAll();
+    });
     console.log('[MainApp] 知识点模块初始化完成');
 
     // 简化知识图谱已移除
@@ -375,6 +408,15 @@ function initializeUIEvents(iframe) {
 
     // 初始化iframe选择器
     initIframeSelector();
+
+    // 顶部「切换课程」：回到入口页的课程列表
+    const switchCourseButton = document.getElementById('switchCourseButton');
+    if (switchCourseButton && !switchCourseButton.dataset.bound) {
+        switchCourseButton.dataset.bound = '1';
+        switchCourseButton.addEventListener('click', () => {
+            window.location.href = '/pages/index.html?pick=1';
+        });
+    }
 }
 
 // ==================== 功能模块 ====================
@@ -957,9 +999,24 @@ function initEventListeners() {
     const startTestButton = document.getElementById('start-test-button');
     if (startTestButton) {
         startTestButton.addEventListener('click', () => {
-            // 获取当前主题ID
             const topicId = getTopicIdFromURL();
-            // 跳转到测试页面并传递topicId参数
+            const flags = window.currentTopicFlags || { hasTest: true, hasQuiz: false };
+
+            // 课程自带编程题：走 OJ 判题页
+            if (flags.hasCode) {
+                navigateTo('/pages/code_practice.html', topicId, true, true);
+                return;
+            }
+            // 非 Web 学科：本节带选择题，去答题页
+            if (flags.hasQuiz) {
+                navigateTo('/pages/quiz_page.html', topicId, true, true);
+                return;
+            }
+            // 既没有选择题也没有编程题：按钮本来就是置灰的，这里再兜一层
+            if (!flags.hasTest) {
+                alert('本节还没有可用的练习。');
+                return;
+            }
             const testPageUrl = `../pages/test_page.html?topic=${topicId}`;
             console.log('[MainApp] 跳转到测试页面:', testPageUrl);
             navigateTo('/pages/test_page.html', topicId, true, true);
