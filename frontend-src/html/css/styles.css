@@ -1185,34 +1185,41 @@
     }
 
     /* 知识图谱关闭按钮样式 */
+    /* 标题栏已是白底（--head-bg: #ffffff、--head-fg: #1e293b），
+       按钮必须跟随 --head-fg 取深色，否则白图标压在白底上完全不可见 */
     #closeGraph {
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 50px;
-        height: 32px;
+        width: 30px;
+        height: 30px;
         padding: 0;
-        background-color: rgba(255, 255, 255, 0.2);
-        border: 1px solid rgba(255, 255, 255, 0.3);
-        border-radius: var(--border-radius-md);
-        color: white;
+        background-color: transparent;
+        border: none;
+        border-radius: 50%;
+        color: var(--text-light);
         cursor: pointer;
-        transition: all 0.2s ease;
-        font-size: var(--font-size-sm);
-        font-weight: 400;
+        transition: background-color 0.18s ease, color 0.18s ease;
     }
 
     #closeGraph:hover {
-        background-color: rgba(255, 255, 255, 0.3);
-        transform: translateX(-2px);
+        background-color: rgba(15, 23, 42, 0.08);
+        color: var(--text-color);
     }
 
-    #closeGraph iconify-icon {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 20px;
-        height: 20px;
+    #closeGraph:active {
+        background-color: rgba(15, 23, 42, 0.14);
+    }
+
+    #closeGraph:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 1px;
+    }
+
+    /* 内联 SVG：块级化后由 flex 居中对齐，避免行内元素基线造成的上下偏移 */
+    #closeGraph svg {
+        display: block;
+        flex: 0 0 auto;
     }
 
     #knowledgeModal {
