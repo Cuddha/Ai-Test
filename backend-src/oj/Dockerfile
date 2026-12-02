@@ -1,6 +1,8 @@
 # 基础镜像可替换：国内拉不动 python:3.12-slim 时，在 .env 里指定镜像代理
 # 例如 PYTHON_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/python:3.12-slim
-ARG PYTHON_IMAGE=python:3.12-slim
+# 基础镜像钉在 bookworm：python:3.12-slim 已漂移到 Debian trixie，
+# 其中不再提供 openjdk-17-jdk-headless，会导致 apt 安装失败
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm
 FROM ${PYTHON_IMAGE}
 
 # 换成国内镜像源（兼容 deb822 新格式和老的 sources.list）
