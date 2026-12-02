@@ -1,0 +1,6 @@
+# 脚本与容器文件必须保持 LF，否则 Linux 容器里 exec 会报 "no such file or directory"
+*.sh text eol=lf
+*.py text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.conf text eol=lf

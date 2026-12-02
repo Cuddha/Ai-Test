@@ -148,7 +148,14 @@ Above all: DO NOT DO THE USER'S WORK FOR THEM. Don't answer homework questions -
 
         # Always include the current topic anchor when available
         if content_title:
-            prompt_parts.append(f"TOPIC: {content_title}")
+            anchor = [
+                f"TOPIC: {content_title}",
+                "SCOPE: Answer only about this lesson's subject and the language/stack it uses.",
+                "If the student asks about a different stack (for example HTML/CSS while the lesson is Java), "
+                "say in one short sentence that it is outside this lesson, then steer straight back to the "
+                "current lesson objective. Do not switch the whole answer to the unrelated stack.",
+            ]
+            prompt_parts.append("\n".join(anchor))
 
         # 动态上下文解读指引（仅在对应消息区块实际存在时加入）
         guide_lines: List[str] = []
@@ -664,6 +671,13 @@ Above all: DO NOT DO THE USER'S WORK FOR THEM. Don't answer homework questions -
     def _format_code_context(self, code_context: CodeContent) -> str:
         """格式化代码上下文"""
         parts = []
+
+        # 非 Web 场景（如 Java 编程练习）优先用 language/code
+        extra_code = getattr(code_context, "code", "") or ""
+        if extra_code.strip():
+            lang = (getattr(code_context, "language", "") or "").strip().lower()
+            label = f"{lang.capitalize()} Code" if lang else "Code"
+            parts.append(f"{label}:\n```{lang}\n{extra_code}\n```")
 
         if code_context.html.strip():
             parts.append(f"HTML Code:\n```html\n{code_context.html}\n```")

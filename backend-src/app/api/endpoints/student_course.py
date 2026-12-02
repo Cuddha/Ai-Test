@@ -34,7 +34,7 @@ router = APIRouter()
 BUILTIN_COURSE_CARD: Dict[str, Any] = {
     "courseId": 0,
     "courseCode": "BUILTIN-FRONTEND",
-    "title": "内置课程：网页前端基础",
+    "title": "网页前端基础",
     "description": "HTML、CSS、JavaScript 入门，6 个模块共 18 个小节，不用等生成，点开就能学。",
     "coverUrl": None,
     "moduleCount": 6,

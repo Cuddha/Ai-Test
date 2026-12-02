@@ -249,7 +249,7 @@ class DynamicController:
         返回 (内容标题, 注入提示词的 JSON 串, 原始对象)。
         """
         if not (request.mode and request.content_id):
-            return None, None, None
+            return getattr(request, "course_title", None), None, None
         try:
             if request.mode == "learning":
                 loaded = resolve_learning_content(request.content_id, db)
@@ -257,9 +257,21 @@ class DynamicController:
                 loaded = resolve_test_task(request.content_id, db)
         except Exception as exc:
             print(f"⚠️ 内容加载失败: {exc}")
-            return None, None, None
+            return getattr(request, "course_title", None), None, None
 
-        content_title = getattr(loaded, "title", None) or getattr(loaded, "topic_id", None)
+        # 解析不到内容时不要让后续 model_dump() 崩掉，同时用前端传来的课程名兜底，
+        # 保证提示词里始终有一个课程锚（否则模型只能靠通用知识自由发挥）
+        if loaded is None:
+            fallback_title = getattr(request, "course_title", None)
+            print(f"⚠️ 未解析到内容 (mode={request.mode}, content_id={request.content_id})，"
+                  f"标题兜底: {fallback_title}")
+            return fallback_title, None, None
+
+        content_title = (
+            getattr(loaded, "title", None)
+            or getattr(loaded, "topic_id", None)
+            or getattr(request, "course_title", None)
+        )
         # 学习模式排除 sc_all（元素白名单对讲解无用，白占 token）
         if request.mode == "learning":
             payload = loaded.model_dump()

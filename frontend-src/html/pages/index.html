@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>sync-PBL学习平台 - 课程生成</title>
+  <title>SyncPBL · 选择课程</title>
   <link rel="stylesheet" href="../css/styles.css">
   <!-- Iconify图标库 -->
   <script src="../js/modules/iconify-icons-local.js"></script>
@@ -15,65 +15,61 @@
   <div class="main-container">
     <!-- 顶部标题栏 -->
     <header class="top-header">
-      <h1 class="header-title" id="headerTitle">sync-PBL学习平台</h1>
-      <!-- 中英文切换按钮 -->
-      <button id="language-toggle" class="back-button"
-        style="position: absolute; right: 20px; display: flex; align-items: center; gap: var(--spacing-xs); padding: var(--spacing-sm) var(--spacing-md); background-color: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: var(--border-radius-md); color: white; cursor: pointer; transition: all 0.2s ease; font-size: var(--font-size-sm); font-weight: 500;">
-        <iconify-icon icon="mdi:translate" width="20" height="20"></iconify-icon>
-        EN
-      </button>
+      <h1 class="header-title" id="headerTitle">SyncPBL</h1>
     </header>
 
-    <!-- 内容区域 -->
-    <div class="content-container">
-      <div class="index-container panel">
-        <div class="panel-header">
-          <iconify-icon icon="mdi:sparkles" width="24" height="24"></iconify-icon>
-          <h2>欢迎使用sync-PBL学习平台</h2>
-        </div>
+    <!-- 入口：单卡片居中，不再套「面板 + 表单卡」两层 -->
+    <main class="entry-main">
+      <section class="entry-card">
+        <h2 class="entry-title">选择一门课程开始学习</h2>
+        <p class="entry-sub">内置课程可直接进入，想刷算法题就选「算法练习场」。</p>
 
-        <!-- 学习入口 -->
-        <div class="entry-container">
-          <div class="entry-content">
-            <!-- 欢迎区域 -->
-            <div class="welcome-section">
-              <iconify-icon icon="mdi:robot" width="64" height="64" class="welcome-icon"></iconify-icon>
-              <h2>选择一门课程开始学习</h2>
-              <p>选一门课直接进入；想练算法就选「算法练习场」。</p>
-            </div>
-
-            <!-- 表单区域 -->
-            <div class="form-section">
-              <div class="input-row">
-                <div class="select-group course-select-group">
-                  <iconify-icon icon="mdi:book-open" width="20" height="20"></iconify-icon>
-                  <!-- 自定义下拉：原生 select 的弹层由系统绘制，圆角/选中态改不动 -->
-                  <button type="button" id="ui-select-trigger" class="ui-select-trigger"
-                          aria-haspopup="listbox" aria-expanded="false" aria-labelledby="ui-select-label">
-                    <span id="ui-select-label" class="ui-select-label">选择要学的课程</span>
-                    <iconify-icon icon="mdi:chevron-down" width="18" height="18" class="ui-select-caret"></iconify-icon>
-                  </button>
-                  <div id="ui-select-menu" class="ui-select-menu" role="listbox" hidden></div>
-                </div>
-              </div>
-
-              <div class="input-row is-single">
-                <div class="input-group">
-                  <iconify-icon icon="mdi:account" width="20" height="20"></iconify-icon>
-                  <input type="text" id="nickname-input" placeholder="输入你的昵称" maxlength="20" />
-                </div>
-              </div>
-
-              <button id="start-button" type="button" class="start-button" disabled>
-                <iconify-icon icon="mdi:play" width="20" height="20"></iconify-icon>
-                请选择课程
-              </button>
-
-            </div>
+        <div class="entry-field">
+          <label class="entry-label" for="ui-select-trigger">课程</label>
+          <div class="select-group course-select-group">
+            <!-- 自定义下拉：原生 select 的弹层由系统绘制，圆角/选中态改不动 -->
+            <button type="button" id="ui-select-trigger" class="ui-select-trigger"
+                    aria-haspopup="listbox" aria-expanded="false" aria-labelledby="ui-select-label">
+              <span id="ui-select-label" class="ui-select-label">选择要学的课程</span>
+              <iconify-icon icon="mdi:chevron-down" width="18" height="18" class="ui-select-caret"></iconify-icon>
+            </button>
+            <div id="ui-select-menu" class="ui-select-menu" role="listbox" hidden></div>
           </div>
         </div>
-      </div>
-    </div>
+
+        <div class="entry-field">
+          <label class="entry-label" for="nickname-input">昵称</label>
+          <div class="input-group">
+            <input type="text" id="nickname-input" placeholder="用于标记你的学习记录" maxlength="20" />
+          </div>
+        </div>
+
+        <!-- 进入课程时的进度反馈：文案与百分比由 registration.js 驱动 -->
+        <div id="generation-status" class="generation-status" hidden>
+          <div class="generation-title">
+            <span id="generation-title-text">正在准备学习内容…</span>
+          </div>
+          <div class="generation-progress-track" aria-hidden="true">
+            <div id="generation-progress-fill" class="generation-progress-fill"></div>
+          </div>
+          <div id="generation-progress-text" class="generation-progress-text">0%</div>
+          <ul id="generation-steps" class="generation-steps">
+            <li data-step-id="0">载入课程结构</li>
+            <li data-step-id="1">匹配本节学习内容</li>
+            <li data-step-id="2">准备练习题与判题环境</li>
+            <li data-step-id="3">初始化 AI 助教</li>
+            <li data-step-id="4">校验学习记录</li>
+          </ul>
+          <div id="generation-log" class="generation-log"></div>
+        </div>
+
+        <button id="start-button" type="button" class="start-button" disabled>
+          请选择课程
+        </button>
+
+        <p class="entry-note">昵称只用于区分学习记录，随时可以更换。</p>
+      </section>
+    </main>
   </div>
 
   <!-- 引入注册页面逻辑 -->

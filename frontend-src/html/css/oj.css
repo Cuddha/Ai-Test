@@ -1181,3 +1181,13 @@
   background: #cbd5e1;
   border-radius: 3px;
 }
+
+/* 深色样例块内的 <code> 统一浅色，避免被行内 code 规则染成深色 */
+.oj-sample-box code,
+.oj-code code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}

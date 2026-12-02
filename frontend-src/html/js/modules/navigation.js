@@ -91,8 +91,8 @@ export function getReturnUrl() {
         return decodeURIComponent(returnUrl);
     }
 
-    // 默认返回知识图谱
-    return '/pages/knowledge_graph.html';
+    // 学生端没有知识图谱入口了，默认回到选课页
+    return '/pages/index.html';
 
 }
 
@@ -107,10 +107,12 @@ export function goBack() {
         console.log('快速返回到:', returnUrl);
         window.location.href = returnUrl;
     }
-    // 如果是学习页面，固定返回知识图谱
+    // 学习页：统一回到选课页。
+    // 原来这里固定跳知识图谱（教师端/旧版的入口，学生端根本没有这个页面）；
+    // 也不要用 history.back()——从选课页进来时历史里紧接着就是学习页，会原地打转。
     else if (window.location.pathname.includes('learning_page.html')) {
-        console.log('返回知识图谱');
-        window.location.href = '/pages/knowledge_graph.html';
+        console.log('返回选课页');
+        window.location.href = '/pages/index.html';
     }
     // 其他情况使用浏览器历史
     else if (window.history.length > 1) {
