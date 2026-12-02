@@ -10,6 +10,52 @@
 
 import { getParticipantId } from './session.js';
 import { marked } from '../vendor/marked.esm.js';
+
+// 上游模型连不上时，后端会把原始英文报错透传过来，这里统一换成一句人话
+const UPSTREAM_ERROR_PATTERN = /(I apologize, but I encountered an error|Connection error|APIConnectionError)/i;
+const FRIENDLY_ERROR_TEXT = '这次没能连上模型服务，请稍后再试一次。';
+
+function sanitizeAssistantText(text) {
+    if (!text || typeof text !== 'string') return text;
+    return UPSTREAM_ERROR_PATTERN.test(text) ? FRIENDLY_ERROR_TEXT : text;
+}
+
+
+
+/**
+ * 大模型输出的代码块常带整体缩进，在窄气泡里会被挤成一条斜线。
+ * 渲染后统一去掉每段代码的公共缩进。
+ */
+function dedentCodeBlocks(container) {
+    if (!container || !container.querySelectorAll) return;
+    if (container._dedentLock) return;
+    container._dedentLock = true;
+    window.setTimeout(() => { container._dedentLock = false; }, 0);
+    // marked 有时把代码直接放在 <pre> 里（没有 <code> 包裹），两种都要处理
+    container.querySelectorAll('pre').forEach((pre) => {
+        const code = pre.querySelector('code') || pre;
+        const lines = code.textContent.split('\n');
+        const widths = lines.filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length);
+        if (!widths.length) return;
+        // 先去掉所有行共有的缩进，再把每 4 个空格压成 2 个：
+        // 聊天窗口只有 300px 宽，原样缩进会被自动换行折成台阶状
+        // 很多模型会把首行顶格、其余行整体缩进，取 min 会得到 0；这种情况按"非零行的最小缩进"来削
+        let min = Math.min(...widths);
+        if (min === 0) {
+            const nonZero = widths.filter((w) => w > 0);
+            if (nonZero.length) min = Math.min(...nonZero);
+        }
+        const normalized = lines.map((line) => {
+            const own = line.match(/^[ \t]*/)[0].length;
+            // 只有缩进不短于 min 的行才削，首行顶格的行保持原样（否则会被切掉字符）
+            const body = (min > 0 && own >= min) ? line.slice(min) : line;
+            const indent = body.match(/^[ \t]*/)[0].length;
+            return ' '.repeat(Math.ceil(indent / 2)) + body.slice(indent);
+        });
+        code.textContent = normalized.join('\n');
+    });
+}
+
 import websocket from './websocket_client.js';
 import api_client from '../api_client.js'
 import chatStorage from './chat_storage.js';
@@ -121,6 +167,7 @@ websocket.subscribe("stream_end", (msg) => {
 
         // 使用完整缓冲区内容更新DOM
         if (this.aiMessageBuffer !== null && this.streamElement) {
+          this.aiMessageBuffer = sanitizeAssistantText(this.aiMessageBuffer);
           this.streamElement._renderBuffer = this.aiMessageBuffer;
           if (this.streamElement._flushFn) {
             this.streamElement._flushFn();
@@ -187,6 +234,9 @@ websocket.subscribe("stream_end", (msg) => {
     // 绑定事件监听器
     this.bindEvents(mode, contentId, options);
 
+    // 不管哪条渲染路径写进 DOM，代码块缩进都在这里统一收口
+    this.startCodeObserver();
+
     // 从本地存储回放历史（若存在）；replayHistory=false 时不回放，
     // 避免把别的页面（比如学习页的 DOM 选中解读）聊出来的内容带进来
     try {
@@ -235,6 +285,19 @@ websocket.subscribe("stream_end", (msg) => {
       console.log('点击');
     });
 
+    // 输入框随内容自动长高（最多三行左右），避免固定高度出现滚动条
+    if (this.inputElement) {
+      const autoGrow = () => {
+        const el = this.inputElement;
+        el.style.height = '40px';
+        el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+      };
+      this.inputElement.addEventListener('input', autoGrow);
+      this.inputElement._autoGrowReset = () => {
+        this.inputElement.style.height = '40px';
+      };
+    }
+
     // 回车键发送消息（Shift+Enter换行）
     if (enableEnterToSend) {
       this.inputElement.addEventListener('keydown', (e) => {
@@ -259,8 +322,9 @@ websocket.subscribe("stream_end", (msg) => {
           message = this.inputElement.value.trim();
           if (!message || this.isLoading) return;
 
-          // 清空输入框
+          // 清空输入框，并把自动长高的高度收回去
           this.inputElement.value = '';
+          if (this.inputElement._autoGrowReset) this.inputElement._autoGrowReset();
 
           // 添加用户消息到UI（并持久化上下文）
           this.addMessageToUI('user', message, { mode, contentId });
@@ -286,7 +350,9 @@ websocket.subscribe("stream_end", (msg) => {
         conversation_history: this.getConversationHistory(),
         code_context: this.getCodeContext(),
         mode: mode,
-        content_id: contentId
+        content_id: contentId,
+        // 课程锚：后端解析不到内容时用它兜底，避免助教脱离本次课程自由发挥
+        course_title: this.getCourseTitle()
       };
 
       // 如果是测试模式，添加测试结果
@@ -338,6 +404,7 @@ websocket.subscribe("stream_end", (msg) => {
 
       // 每次都把整个内容重新解析
       messageContentElement.innerHTML = marked.parse(fullText);
+      dedentCodeBlocks(messageContentElement);
 
       // 滚动到底部：如果正在生成且强制滚动开启，始终滚动；否则仅在接近底部时滚动
       try {
@@ -361,6 +428,7 @@ websocket.subscribe("stream_end", (msg) => {
     messageContentElement._flushFn = () => {
         if (messageContentElement._renderBuffer) {
             messageContentElement.innerHTML = marked.parse(messageContentElement._renderBuffer);
+            dedentCodeBlocks(messageContentElement);
         }
         if (messageContentElement._renderTimer) {
             clearInterval(messageContentElement._renderTimer);
@@ -368,6 +436,31 @@ websocket.subscribe("stream_end", (msg) => {
         }
     };
 }
+  /** 容器可能晚于构造器就绪，这里带重试地挂上观察器并先跑一次 */
+  startCodeObserver(attempt = 0) {
+    if (this._codeObserver) return;
+    if (!this.messagesContainer) {
+      if (attempt < 12) {
+        window.setTimeout(() => this.startCodeObserver(attempt + 1), 300);
+      }
+      return;
+    }
+    this.observeCodeBlocks();
+    dedentCodeBlocks(this.messagesContainer);
+  }
+
+  /** 监听消息区的 DOM 变动，统一处理代码块缩进（流式/回放/重渲染都覆盖） */
+  observeCodeBlocks() {
+    if (!this.messagesContainer || this._codeObserver) return;
+    const target = this.messagesContainer;
+    let timer = null;
+    this._codeObserver = new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => dedentCodeBlocks(target), 80);
+    });
+    this._codeObserver.observe(target, { childList: true, subtree: true, characterData: true });
+  }
+
   /**
    * 添加消息到UI
    * @param {string} sender - 发送者 ('user' 或 'ai')
@@ -403,9 +496,10 @@ websocket.subscribe("stream_end", (msg) => {
       `;
       aiContent = messageElement.querySelector('.markdown-content');
       // 如果初始 content 非空，立刻进入增量渲染流程
-      if (safeContent) {
+      const cleanContent = sender === 'ai' ? sanitizeAssistantText(safeContent) : safeContent;
+      if (cleanContent) {
         try {
-          this.appendMessageContent(aiContent, safeContent);
+          this.appendMessageContent(aiContent, cleanContent);
         } catch (e) {
           console.warn('[ChatModule] append 初始 AI 内容失败，回退为 textContent', e);
           aiContent.textContent = safeContent;
@@ -414,6 +508,10 @@ websocket.subscribe("stream_end", (msg) => {
     }
 
     this.messagesContainer.appendChild(messageElement);
+
+    // 兜底：确保观察器一定挂上（构造时容器可能还没就绪）
+    this.observeCodeBlocks();
+    window.setTimeout(() => dedentCodeBlocks(this.messagesContainer), 120);
 
     // 滚动到底部：如果正在生成且强制滚动开启则强制，否则仅在接近底部时滚动
     try {
@@ -464,7 +562,9 @@ websocket.subscribe("stream_end", (msg) => {
     this.isLoading = loading;
     if (this.sendButton) {
       this.sendButton.disabled = loading;
-      this.sendButton.textContent = loading ? '发送中...' : '提问';
+      this.sendButton.innerHTML = loading
+        ? '<iconify-icon icon="mdi:loading" width="16" height="16"></iconify-icon> 发送中…'
+        : '<iconify-icon icon="mdi:send" width="16" height="16"></iconify-icon> 提问';
     }
     
     // 添加或移除加载指示器
@@ -492,6 +592,26 @@ websocket.subscribe("stream_end", (msg) => {
       if (loadingElement) {
         loadingElement.remove();
       }
+      // 流式请求失败（断网、模型报错）时会留下一个没有内容的气泡，这里清掉
+      if (this.messagesContainer) {
+        this.messagesContainer.querySelectorAll('.ai-message').forEach((el) => {
+          if (el.id === 'ai-loading') return;
+          const md = el.querySelector('.markdown-content');
+          if (md && !md.textContent.trim() && !md.querySelector('img, pre')) {
+            el.remove();
+          }
+        });
+      }
+    }
+
+    // 看门狗：一段时间内没拿到任何回复就解锁并提示，避免界面卡在"发送中"
+    clearTimeout(this._replyWatchdog);
+    if (loading) {
+      this._replyWatchdog = setTimeout(() => {
+        if (!this.isLoading) return;
+        this.setLoadingState(false);
+        this.addMessageToUI('ai', '这次没有收到回复（可能是网络或模型服务波动），请再试一次。', { persist: false });
+      }, 60000);
     }
   }
 
@@ -635,7 +755,34 @@ websocket.subscribe("stream_end", (msg) => {
    * 获取代码上下文
    * @returns {Object} 代码上下文对象
    */
+  /** 当前页面所属的课程/小节名，用于后端做课程锚 */
+  getCourseTitle() {
+    const header = document.querySelector('.header-title, #headerTitle');
+    const text = header && header.textContent ? header.textContent.trim() : '';
+    if (text) return text;
+    const docTitle = (document.title || '').split('-').pop();
+    return docTitle ? docTitle.trim() : '';
+  }
+
   getCodeContext() {
+    // 页面可以注册自己的代码来源（例如编程练习页的 Monaco 编辑器）
+    try {
+      if (typeof window.getTutorCodeContext === 'function') {
+        const custom = window.getTutorCodeContext();
+        if (custom && (custom.code || custom.html || custom.css || custom.js)) {
+          return {
+            html: custom.html || '',
+            css: custom.css || '',
+            js: custom.js || '',
+            language: custom.language || '',
+            code: custom.code || ''
+          };
+        }
+      }
+    } catch (e) {
+      console.warn('[ChatModule] 自定义代码上下文获取失败:', e);
+    }
+
     // 尝试从全局编辑器状态获取代码
     try {
       if (window.editorState) {
@@ -653,7 +800,9 @@ websocket.subscribe("stream_end", (msg) => {
     return {
       html: '',
       css: '',
-      js: ''
+      js: '',
+      language: '',
+      code: ''
     };
   }
 

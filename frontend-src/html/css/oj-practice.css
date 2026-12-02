@@ -239,17 +239,17 @@
 /* 输入区：沿用主站 ai-chat-input 的横向布局 */
 .oj-chat-panel .ai-chat-input {
   align-items: flex-end;
-  gap: var(--spacing-sm);
+  gap: 10px;
   border-top: 1px solid var(--border-color);
 }
 
 .oj-chat-panel .ai-chat-input textarea {
   flex: 1;
-  min-height: 42px;
+  min-height: 40px;
   max-height: 120px;
   resize: none;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--border-radius-md);
   padding: 9px 12px;
   font-family: inherit;
   font-size: var(--font-size-sm);
@@ -265,7 +265,10 @@
 
 .oj-chat-panel .ai-chat-input .btn {
   flex: none;
-  height: 42px;
+  height: 40px;
+  min-width: 88px;
+  padding: 0 14px;
+  border-radius: var(--border-radius-md);
   display: inline-flex;
   align-items: center;
   gap: 6px;

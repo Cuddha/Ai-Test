@@ -91,6 +91,12 @@ function initEditor(task) {
             automaticLayout: true
         });
         el('runCodeBtn').disabled = false;
+
+        // 让 AI 助教能拿到学生正在写的代码（跨课程时也能按语言回答）
+        window.getTutorCodeContext = () => ({
+            language: (task.language || 'java').toLowerCase(),
+            code: state.editor ? state.editor.getValue() : ''
+        });
     });
 }
 

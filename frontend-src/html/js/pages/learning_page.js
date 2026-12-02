@@ -221,7 +221,7 @@ function updatePageTitle(topicId) {
         headerTitle.textContent = displayTitle;
     }
 
-    document.title = `sync-PBL学习平台 - ${displayTitle}`;
+    document.title = `SyncPBL · ${displayTitle}`;
 }
 
 function getGeneratedCourseMeta() {
@@ -1568,9 +1568,12 @@ function switchToCodeTab() {
     }
 }
 
-// 格式化HTML代码
+// 格式化HTML代码：按嵌套深度缩进、文本单独成行、超长标签按属性拆行
 function formatHTML(html) {
     if (!html) return '';
+    // 面板宽度约 240px，12px 等宽字体一行大约 33 个字符
+    const MAX_LINE = 34;
+    const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
 
     // 转义HTML特殊字符，防止XSS
     const escapeHtml = (text) => {
@@ -1579,17 +1582,67 @@ function formatHTML(html) {
         return div.innerHTML;
     };
 
-    // 简单的HTML格式化
-    let formatted = html
-        .replace(/></g, '>\n<')  // 在标签之间添加换行
-        .replace(/\n\s*\n/g, '\n')  // 移除多余的空行
+    const rawLines = html
+        .replace(/></g, '>\n<')
         .split('\n')
-        .map(line => line.trim())
-        .filter(line => line.length > 0)
-        .join('\n');
+        .map((line) => line.trim())
+        .filter(Boolean);
 
-    // 转义HTML内容
-    return escapeHtml(formatted);
+    // 把「标签 + 文本 + 结束标签」拆成三行，文本才能独立换行
+    const tokens = [];
+    for (const line of rawLines) {
+        const m = line.match(/^(<[^>]+>)([^<]+)(<\/[^>]+>)$/);
+        if (m) {
+            tokens.push(m[1], `__TEXT__${m[2].trim()}`, m[3]);
+        } else {
+            tokens.push(line);
+        }
+    }
+
+    // 按嵌套深度缩进
+    let depth = 0;
+    const indented = [];
+    for (const token of tokens) {
+        if (token.startsWith('__TEXT__')) {
+            indented.push('  '.repeat(depth) + token.slice(8));
+            continue;
+        }
+        const isClose = /^<\//.test(token);
+        const tagMatch = token.match(/^<([a-zA-Z][\w-]*)/);
+        const isVoid = tagMatch && (VOID.test(tagMatch[1]) || /\/>$/.test(token));
+        if (isClose) depth = Math.max(0, depth - 1);
+        indented.push('  '.repeat(depth) + token);
+        if (tagMatch && !isClose && !isVoid) depth += 1;
+    }
+
+    // 过长的开标签按属性拆行，续行再多缩进两格（Prettier 风格）
+    const finalLines = [];
+    for (const line of indented) {
+        const indent = line.match(/^ */)[0];
+        const body = line.slice(indent.length);
+        if (body.length <= MAX_LINE || body.startsWith('</')) {
+            finalLines.push(line);
+            continue;
+        }
+        const m = body.match(/^(<[a-zA-Z][\w-]*)([^>]*?)(\/?>)$/);
+        if (!m) {
+            finalLines.push(line);
+            continue;
+        }
+        const [, open, attrs, close] = m;
+        const parts = (attrs.match(/[^\s=]+(?:="[^"]*")?/g) || []).filter(Boolean);
+        if (parts.length === 0) {
+            finalLines.push(line);
+            continue;
+        }
+        finalLines.push(indent + open);
+        parts.forEach((part, idx) => {
+            const suffix = idx === parts.length - 1 ? close : '';
+            finalLines.push(indent + '  ' + part + suffix);
+        });
+    }
+
+    return escapeHtml(finalLines.join('\n'));
 }
 
 // ==================== 调试工具函数 ====================

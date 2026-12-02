@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>本节练习</title>
+  <title>SyncPBL · 本节练习</title>
   <link rel="stylesheet" href="../css/styles.css">
   <script src="../js/modules/iconify-icons-local.js"></script>
   <script src="../js/modules/iconify-icon.min.js"></script>
@@ -21,11 +21,6 @@
 
     /* 全局 .panel 的 margin 变量名写错（--spacing- 不存在），实际没有外边距；
        这里补回间距，并裁掉子元素，让圆角露出来 */
-    .quiz-page .panel {
-      margin: 0;
-      overflow: hidden;
-    }
-
     .quiz-page .panel > .panel-header:first-child {
       border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
     }
@@ -153,7 +148,10 @@
       justify-content: flex-end;   /* 和原站一样，提交按钮靠右 */
       gap: var(--spacing-sm);
       padding: var(--spacing-sm) var(--spacing-md);
-      border-top: 1px solid #eef2f7;
+      border-top: 1px solid var(--border-color);
+      /* 题目区是滚动的，底栏必须有不透明底色，否则文字会从按钮后面透出来 */
+      background: var(--panel-background);
+      flex: 0 0 auto;
     }
 
     .quiz-footer .btn {
@@ -163,7 +161,7 @@
 
     .quiz-score {
       font-size: var(--font-size-xs);
-      color: rgba(255, 255, 255, 0.85);
+      color: var(--text-light);
       font-weight: 500;
     }
 
@@ -205,12 +203,12 @@
     }
 
     .quiz-notes h2 {
-      font-size: var(--font-size-base);
+      font-size: var(--fs-heading);
       margin: var(--spacing-md) 0 var(--spacing-xs);
     }
 
     .quiz-notes h3 {
-      font-size: var(--font-size-sm);
+      font-size: var(--fs-body);
       margin: var(--spacing-sm) 0 var(--spacing-xs);
     }
 
@@ -319,16 +317,16 @@
         <div class="chat-history">
           <div class="ai-chat-messages" id="ai-chat-messages">
             <div class="ai-message">
-              <div class="ai-avatar">
-                <iconify-icon icon="mdi:robot" width="20" height="20"></iconify-icon>
-              </div>
-              <div class="ai-content">
-                <div class="markdown-content">
-                  <h3>题不会做可以问我</h3>
-                  <p>我能结合本节的讲义，讲解题目考点、分析错误选项，也可以让你先说思路、我来帮你补漏洞。</p>
+                <div class="ai-avatar">
+                  <iconify-icon icon="mdi:robot" width="20" height="20"></iconify-icon>
+                </div>
+                <div class="ai-content">
+                  <div class="markdown-content">
+                    这一节的题目都可以问我；想让我讲讲某个选项为什么不对，也可以直接说。
+                  </div>
                 </div>
               </div>
-            </div>
+          </div>
           </div>
           <div class="ai-chat-input">
             <textarea id="user-message" placeholder="在这里输入你的问题..."></textarea>

@@ -104,6 +104,8 @@ class ChatRequest(BaseModel):
     mode: Optional[str] = None  # "learning" 或 "test"
     content_id: Optional[str] = None
     test_results: Optional[List[Dict[str, Any]]] = None
+    # 前端顶栏显示的课程/小节名，内容解析失败时用它兜底，避免提示词里没有课程锚
+    course_title: Optional[str] = None
 
 
 

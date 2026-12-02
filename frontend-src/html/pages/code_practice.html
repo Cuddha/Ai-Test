@@ -4,25 +4,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>编程练习</title>
+  <title>SyncPBL · 编程练习</title>
   <link rel="stylesheet" href="../css/styles.css">
   <script src="../js/modules/iconify-icons-local.js"></script>
   <script src="../js/modules/iconify-icon.min.js"></script>
   <link rel="stylesheet" data-name="vs/editor/editor.main" href="/js/vendor/monaco/vs/editor/editor.main.css">
   <style>
+    /* 与学习页保持一致：标题栏下 12px、左右 12px、栏间距 12px。
+       本页顶栏在文档流里（不像学习页是绝对定位），所以不需要再加顶栏高度 */
     .code-page .content-container {
-      padding-top: var(--spacing-xs);
+      padding-top: 12px;
+      padding-left: 12px;
+      padding-right: 12px;
+      padding-bottom: 12px;
+      gap: 12px;
     }
 
     /* 面板裁切 + 左栏间距：否则标题栏四角是尖的、两块面板紧贴在一起 */
-    .code-page .panel {
-      margin: 0;
-      overflow: hidden;
-    }
-
     .code-page .left-panel {
       overflow: hidden;
-      gap: var(--spacing-md);
+      /* 左栏两块面板之间留 12px，和学习页上下两块面板一致 */
+      gap: 12px;
     }
 
     .code-page .left-panel > .panel:first-child {
@@ -219,7 +221,7 @@
         <div class="panel">
           <div class="panel-header">
             <h2>测试结果</h2>
-            <span id="codeScore" style="font-size: var(--font-size-xs); color: rgba(255,255,255,.85);"></span>
+            <span id="codeScore" style="font-size: var(--font-size-xs); color: var(--text-light);"></span>
           </div>
           <div class="panel-content" id="codeResult">
             <div class="code-result-empty">
@@ -256,16 +258,16 @@
         <div class="chat-history">
           <div class="ai-chat-messages" id="ai-chat-messages">
             <div class="ai-message">
-              <div class="ai-avatar">
-                <iconify-icon icon="mdi:robot" width="20" height="20"></iconify-icon>
-              </div>
-              <div class="ai-content">
-                <div class="markdown-content">
-                  <h3>写不出来可以问我</h3>
-                  <p>把编译报错贴给我，或者说说你的思路，我帮你定位问题。提交后也能一起看哪个测试点没过。</p>
+                <div class="ai-avatar">
+                  <iconify-icon icon="mdi:robot" width="20" height="20"></iconify-icon>
+                </div>
+                <div class="ai-content">
+                  <div class="markdown-content">
+                    写不出来或跑不通时，把报错贴给我，我帮你看卡在哪一步。
+                  </div>
                 </div>
               </div>
-            </div>
+          </div>
           </div>
           <div class="ai-chat-input">
             <textarea id="user-message" placeholder="在这里输入你的问题..."></textarea>

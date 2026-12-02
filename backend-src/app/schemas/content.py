@@ -53,6 +53,9 @@ class CodeContent(BaseModel):
         js: JavaScript脚本代码内容，用于页面交互
     """
     html: str = ""
+    # 非 Web 场景（如编程练习页的 Java 代码）用这两个字段
+    language: str = ""
+    code: str = ""
     css: str = ""
     js: str = ""
 

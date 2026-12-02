@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>sync-PBL学习平台 - 元素选择+知识点展示</title>
+  <title>SyncPBL · 学习</title>
   <script src="../js/modules/cytoscape.min.js"></script>
   <link rel="stylesheet" href="../css/styles.css">
   <!-- Iconify图标库 -->
@@ -131,7 +131,7 @@
                   </div>
                   <!-- 选择范围开关 -->
                   <div class="selector-toggle-container">
-                    <label class="toggle-label">
+                    <label class="toggle-label" title="开启后可选择当前及之前所有章节的元素，关闭时仅可选择当前章节元素">
                       <input type="checkbox" id="cumulativeToggle">
                       <span>包含之前章节的元素</span>
                     </label>
@@ -161,8 +161,9 @@
               <div class="levels-flow">
                 <div class="level-card collapsed" data-level="1">
                   <div class="level-header">
-                    <h3>Level 1 · 基础</h3>
-                    <p class="level-description">适合零基础入门, 掌握核心概念与基本语法。</p>
+                    <span class="level-tag">LEVEL 1</span>
+                    <h3>基础</h3>
+                    <p class="level-description">适合零基础入门，掌握核心概念与基本语法。</p>
                   </div>
                   <div class="level-content">
                     <p class="content-text">知识点内容将由JavaScript动态加载</p>
@@ -173,12 +174,13 @@
                   </div>
                 </div>
                 <div class="arrow" aria-hidden="true">
-                  <iconify-icon icon="mdi:arrow-right" width="32" height="32"></iconify-icon>
+                  <iconify-icon icon="mdi:arrow-right" width="20" height="20"></iconify-icon>
                 </div>
                 <div class="level-card collapsed" data-level="2">
                   <div class="level-header">
-                    <h3>Level 2 · 进阶</h3>
-                    <p class="level-description">理解常见场景与组合用法, 提升实践能力。</p>
+                    <span class="level-tag">LEVEL 2</span>
+                    <h3>进阶</h3>
+                    <p class="level-description">理解常见场景与组合用法，提升实践能力。</p>
                   </div>
                   <div class="level-content">
                     <p class="content-text">知识点内容将由JavaScript动态加载</p>
@@ -189,12 +191,13 @@
                   </div>
                 </div>
                 <div class="arrow" aria-hidden="true">
-                  <iconify-icon icon="mdi:arrow-right" width="32" height="32"></iconify-icon>
+                  <iconify-icon icon="mdi:arrow-right" width="20" height="20"></iconify-icon>
                 </div>
                 <div class="level-card collapsed" data-level="3">
                   <div class="level-header">
-                    <h3>Level 3 · 高级</h3>
-                    <p class="level-description">深入机制与性能优化, 形成系统化认知。</p>
+                    <span class="level-tag">LEVEL 3</span>
+                    <h3>高级</h3>
+                    <p class="level-description">深入机制与性能优化，形成系统化认知。</p>
                   </div>
                   <div class="level-content">
                     <p class="content-text">知识点内容将由JavaScript动态加载</p>
@@ -205,12 +208,13 @@
                   </div>
                 </div>
                 <div class="arrow" aria-hidden="true">
-                  <iconify-icon icon="mdi:arrow-right" width="32" height="32"></iconify-icon>
+                  <iconify-icon icon="mdi:arrow-right" width="20" height="20"></iconify-icon>
                 </div>
                 <div class="level-card collapsed" data-level="4">
                   <div class="level-header">
-                    <h3>Level 4 · 挑战</h3>
-                    <p class="level-description">综合实战与拓展题, 检验与突破现有水平。</p>
+                    <span class="level-tag">LEVEL 4</span>
+                    <h3>挑战</h3>
+                    <p class="level-description">综合实战与拓展题，检验与突破现有水平。</p>
                   </div>
                   <div class="level-content">
                     <p class="content-text">知识点内容将由JavaScript动态加载</p>
@@ -238,35 +242,16 @@
         </div>
         <div class="chat-history">
           <div class="ai-chat-messages" id="ai-chat-messages">
-            <div class="user-message">
-              <div class="user-avatar">
-                <iconify-icon icon="mdi:account" width="20" height="20"></iconify-icon>
-              </div>
-              <div class="user-content">
-                我想学习html的表格，请给我介绍一下，和外界html初学者
-              </div>
-            </div>
             <div class="ai-message">
-              <div class="ai-avatar">
-                <iconify-icon icon="mdi:robot" width="20" height="20"></iconify-icon>
-              </div>
-              <div class="ai-content">
-                <div class="markdown-content">
-                  当然可以！作为 HTML 初学者，学习"表格（Table）"是非常实用的一步。它能帮助你做网页中最常见的数据结构，比如成绩单、产品价格表等。<br><br><b>HTML
-                    表格的基本结构</b><br>HTML 使用 <code>&lt;table&gt;</code> 标签来创建表格，基本结构如下：<br>
-                  <pre class="code-example">&lt;table&gt;
-                                &lt;tr&gt;
-                                  &lt;th&gt;标题1&lt;/th&gt;
-                                  &lt;th&gt;标题2&lt;/th&gt;
-                                &lt;/tr&gt;
-                                &lt;tr&gt;
-                                  &lt;td&gt;单元格1&lt;/td&gt;
-                                  &lt;td&gt;单元格2&lt;/td&gt;
-                                &lt;/tr&gt;
-                            &lt;/table&gt;</pre>
+                <div class="ai-avatar">
+                  <iconify-icon icon="mdi:robot" width="20" height="20"></iconify-icon>
+                </div>
+                <div class="ai-content">
+                  <div class="markdown-content">
+                    你好，我是本节课的 AI 助教。概念没懂、代码报错、题目没思路，都可以直接问我。
+                  </div>
                 </div>
               </div>
-            </div>
           </div>
         </div>
         <div class="ai-chat-input">
