@@ -275,7 +275,7 @@ export function initCoursePicker() {
 /** 从学习页「切换课程」跳回来时，把表单滚进视野并聚焦下拉。 */
 export function focusCoursePicker() {
     const trigger = el(TRIGGER_ID);
-    const form = document.querySelector('.form-section');
+    const form = document.querySelector('.entry-card') || document.querySelector('.form-section');
     if (form) {
         form.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
