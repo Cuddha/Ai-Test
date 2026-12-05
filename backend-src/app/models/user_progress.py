@@ -19,4 +19,6 @@ class UserProgress(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     participant_id = Column(String(255), index=True, nullable=False)
     topic_id = Column(String(255), index=True, nullable=False)
+    # 所属课程 id：NULL = 学生端课程（旧数据），非空 = 教师端某门课程的学习记录
+    course_id = Column(Integer, index=True, nullable=True)
     completed_at = Column(DateTime, default=lambda: datetime.now(pytz.timezone('Asia/Shanghai')))

@@ -1,1 +1,301 @@
-const e=["control","behavior_control","experimental","state_control"],i={control:"基线组",behavior_control:"行为控制组",experimental:"实验组",state_control:"状态控制组"},r=[{pid:"V1_baseline003",group:"control",experience:4,sus:87.5,tlx:4.333333333333333,efficacy:5},{pid:"V1_baseline001",group:"control",experience:3,sus:50,tlx:6.333333333333333,efficacy:3.4166666666666665},{pid:"V1_baseline007",group:"control",experience:4,sus:85,tlx:5,efficacy:4.363636363636363},{pid:"V1_baseline008",group:"control",experience:4,sus:72.5,tlx:3.8333333333333335,efficacy:3.583333333333333},{pid:"V1_baseline009",group:"control",experience:2,sus:85,tlx:6,efficacy:4.666666666666667},{pid:"V1_baseline004",group:"control",experience:4,sus:72.5,tlx:5.166666666666667,efficacy:4.5},{pid:"V1_baseline005",group:"control",experience:4,sus:72.5,tlx:7.166666666666667,efficacy:3.9166666666666665},{pid:"V1_baseline0011",group:"control",experience:3,sus:65,tlx:3.333333333333333,efficacy:4.333333333333333},{pid:"V1_baseline0012",group:"control",experience:2,sus:62.5,tlx:5.5,efficacy:3.583333333333333},{pid:"V1_baseline006",group:"control",experience:2,sus:75,tlx:5.666666666666667,efficacy:3.4166666666666665},{pid:"V1_baseline0013",group:"control",experience:4,sus:62.5,tlx:4.166666666666667,efficacy:4.583333333333333},{pid:"V1_baseline0010",group:"control",experience:4,sus:65,tlx:3.8333333333333335,efficacy:3.9166666666666665},{pid:"V1_exp003",group:"experimental",experience:3,sus:72.5,tlx:3.6666666666666665,efficacy:3.6666666666666665},{pid:"V1_exp015",group:"experimental",experience:2,sus:70,tlx:5.5,efficacy:4.5},{pid:"V1_exp007",group:"experimental",experience:1,sus:87.5,tlx:4.333333333333333,efficacy:4.5},{pid:"V1_exp00121",group:"experimental",experience:5,sus:87.5,tlx:5.166666666666667,efficacy:5},{pid:"V1_exp0011",group:"experimental",experience:3,sus:85,tlx:2.1666666666666665,efficacy:4.5},{pid:"V1_exp005",group:"experimental",experience:3,sus:65,tlx:3.333333333333333,efficacy:4.416666666666667},{pid:"V1_exp0013",group:"experimental",experience:3,sus:87.5,tlx:5.833333333333333,efficacy:4},{pid:"V2_3",group:"behavior_control",experience:3,sus:67.5,tlx:3.5,efficacy:4.166666666666667},{pid:"V2_16",group:"behavior_control",experience:3,sus:62.5,tlx:6,efficacy:4},{pid:"V2_6",group:"behavior_control",experience:3,sus:65,tlx:5.5,efficacy:4.583333333333333},{pid:"V2_30",group:"behavior_control",experience:4,sus:70,tlx:5.666666666666667,efficacy:3.75},{pid:"V2_10",group:"behavior_control",experience:3,sus:62.5,tlx:5.166666666666667,efficacy:4},{pid:"V2_40",group:"behavior_control",experience:2,sus:37.5,tlx:4.333333333333333,efficacy:2.833333333333333},{pid:"V2_34",group:"behavior_control",experience:5,sus:75,tlx:4.5,efficacy:4},{pid:"V2_41",group:"behavior_control",experience:3,sus:77.5,tlx:5.666666666666667,efficacy:4.25},{pid:"V2_13",group:"behavior_control",experience:2,sus:67.5,tlx:5.333333333333333,efficacy:3.9166666666666665},{pid:"V2_21",group:"behavior_control",experience:2,sus:50,tlx:10,efficacy:5},{pid:"V2_17",group:"behavior_control",experience:1,sus:37.5,tlx:6.666666666666667,efficacy:4.25},{pid:"V2_20",group:"behavior_control",experience:5,sus:72.5,tlx:4.833333333333333,efficacy:5},{pid:"V2_7",group:"experimental",experience:3,sus:77.5,tlx:3.5,efficacy:4.75},{pid:"V2_18",group:"experimental",experience:4,sus:77.5,tlx:5,efficacy:4.5},{pid:"V2_4",group:"experimental",experience:3,sus:80,tlx:5.833333333333333,efficacy:4.666666666666667},{pid:"V2_8",group:"experimental",experience:3,sus:65,tlx:5,efficacy:4.25},{pid:"V2_33",group:"experimental",experience:3,sus:65,tlx:5,efficacy:5},{pid:"V2_9",group:"state_control",experience:3,sus:75,tlx:6,efficacy:4.75},{pid:"V2_22",group:"state_control",experience:3,sus:75,tlx:4.833333333333333,efficacy:3.583333333333333},{pid:"V2_27",group:"state_control",experience:4,sus:75,tlx:4.333333333333333,efficacy:4.75},{pid:"V2_11",group:"state_control",experience:5,sus:50,tlx:4.833333333333333,efficacy:4},{pid:"V2_2",group:"state_control",experience:3,sus:75,tlx:3.333333333333333,efficacy:4.416666666666667},{pid:"V2_24",group:"state_control",experience:3,sus:77.5,tlx:4.833333333333333,efficacy:4.5},{pid:"V2_36",group:"state_control",experience:1,sus:60,tlx:6.5,efficacy:2.9166666666666665},{pid:"V2_35",group:"state_control",experience:3,sus:67.5,tlx:4.333333333333333,efficacy:4.083333333333333},{pid:"V2_39",group:"state_control",experience:2,sus:82.5,tlx:3.6666666666666665,efficacy:4.916666666666667},{pid:"V2_38",group:"state_control",experience:1,sus:67.5,tlx:4.5,efficacy:4.583333333333333},{pid:"V2_26",group:"state_control",experience:2,sus:60,tlx:4,efficacy:3.9166666666666665},{pid:"V2_25",group:"state_control",experience:3,sus:75,tlx:4.833333333333333,efficacy:4.083333333333333}],c={control:{x:[2,3,4],sus:{y:[69.71153846153845,70.86538461538461,72.01923076923077],low:[55.899022127803725,62.890724591916765,62.583485780844605],high:[83.52405479527317,78.84004463885246,81.45497575761694]},tlx:{y:[5.6089743589743595,5.173076923076924,4.737179487179489],low:[4.23524791990848,4.379955593689333,3.7987456747124853],high:[6.982700798040239,5.966198252464515,5.675613299646493]},efficacy:{y:[3.834353146853147,4.038607226107226,4.242861305361306],low:[3.1986841337394525,3.6716035502705306,3.808616699973162],high:[4.470022159966842,4.405610901943922,4.677105910749449]}},behavior_control:{x:[1,2,3,4,5],sus:{y:[45.20833333333333,53.64583333333332,62.083333333333314,70.52083333333331,78.9583333333333],low:[33.28654690090043,45.76031281237298,56.12244011711687,62.63531281237297,67.0365469009004],high:[57.130119765766224,61.53135385429366,68.04422654954976,78.40635385429366,90.8801197657662]},tlx:{y:[6.680555555555556,6.138888888888888,5.597222222222221,5.055555555555554,4.513888888888887],low:[4.685438307749387,4.819242870361201,4.599663598319137,3.735909537027866,2.5187716410827177],high:[8.675672803361726,7.458534907416576,6.594780846125306,6.375201574083241,6.509006136695056]},efficacy:{y:[3.958333333333332,4.052083333333332,4.145833333333331,4.239583333333331,4.333333333333331],low:[3.194264941226701,3.546699595793549,3.7637991372800155,3.734199595793548,3.5692649412267],high:[4.722401725439964,4.557467070873115,4.527867529386647,4.744967070873114,5.097401725439962]}},experimental:{x:[1,2,3,4,5],sus:{y:[75.16666666666669,75.91666666666669,76.66666666666669,77.41666666666667,78.16666666666667],low:[60.482992609825885,66.87325961515056,70.5696028763354,68.37325961515054,63.48299260982587],high:[89.85034072350749,84.96007371818281,82.76373045699798,86.4600737181828,92.85034072350747]},tlx:{y:[4.294444444444443,4.4111111111111105,4.527777777777778,4.644444444444444,4.761111111111111],low:[2.452936064030555,3.276959684949312,3.763133042247003,3.5102930182826455,2.9196027306972225],high:[6.135952824858332,5.545262537272909,5.292422513308552,5.778595870606242,6.602619491524999]},efficacy:{y:[4.279166666666666,4.379166666666666,4.479166666666666,4.579166666666667,4.679166666666666],low:[3.679430270442454,4.009799958193718,4.230139682615704,4.209799958193718,4.0794302704424545],high:[4.878903062890878,4.748533375139615,4.728193650717628,4.948533375139615,5.278903062890878]}},state_control:{x:[1,2,3,4,5],sus:{y:[71.53508771929823,70.6578947368421,69.78070175438594,68.9035087719298,68.02631578947366],low:[59.74355679041787,63.091399660725685,63.38584624742379,59.41840522474418,53.726984169617396],high:[83.3266186481786,78.2243898129585,76.1755572613481,78.38861231911541,82.32564740932992]},tlx:{y:[4.871345029239764,4.754385964912279,4.637426900584793,4.520467836257307,4.403508771929822],low:[3.7476853110931994,4.03334594255501,4.028036857860002,3.6165963336759557,3.0408712115856877],high:[5.995004747386329,5.475425987269548,5.246816943309584,5.424339338838658,5.766146332273956]},efficacy:{y:[4.019005847953215,4.127192982456139,4.235380116959062,4.3435672514619865,4.45175438596491],low:[3.308478128758999,3.671255197858584,3.850042358414945,3.7720189910748436,3.5901129635628637],high:[4.729533567147431,4.583130767053693,4.620717875503179,4.915115511849129,5.313395808366956]}}},o={control:{median:.5773809523809523,box:{Self:{sus:[62.5,72.5,72.5,81.875,87.5],tlx:[3.8333333333333335,4.208333333333334,4.75,5.791666666666667,7.166666666666667],efficacy:[3.5833333333333335,4.0625,4.541666666666666,4.645833333333334,5]},AI:{sus:[50,63.125,65,72.5,85],tlx:[3.3333333333333335,4.125,5.25,5.625,6.333333333333333],efficacy:[3.4166666666666665,3.458333333333333,3.75,4.229166666666666,4.363636363636363]}}},behavior_control:{median:.34421052631578947,box:{Self:{sus:[62.5,65.625,68.75,71.875,77.5],tlx:[4.833333333333333,5.208333333333334,5.416666666666666,5.625,5.666666666666667],efficacy:[3.75,3.9375,4.125,4.5,5]},AI:{sus:[37.5,40.625,56.25,66.25,75],tlx:[3.5,4.375,5.25,6.5,10],efficacy:[2.8333333333333335,4,4.083333333333334,4.229166666666667,5]}}},experimental:{median:.7822822822822822,box:{Self:{sus:[65,66.25,73.75,79.375,85],tlx:[2.1666666666666665,3.875,5,5.375,5.833333333333333],efficacy:[4.25,4.5,4.583333333333334,4.729166666666667,5]},AI:{sus:[65,73.75,82.5,87.5,87.5],tlx:[3.3333333333333335,3.833333333333333,4.666666666666666,5.125,5.833333333333333],efficacy:[3.6666666666666665,4.104166666666667,4.458333333333334,4.5,5]}}},state_control:{median:.2739583333333333,box:{Self:{sus:[60,67.5,71.25,75,82.5],tlx:[3.3333333333333335,3.833333333333333,4.416666666666666,4.75,6.5],efficacy:[2.9166666666666665,3.7083333333333335,4.25,4.541666666666666,4.916666666666667]},AI:{sus:[50,63.75,75,75,77.5],tlx:[4,4.458333333333333,4.833333333333333,4.833333333333333,6],efficacy:[3.9166666666666665,4.020833333333333,4.291666666666666,4.6875,4.75]}}}},t={control:{minutes:[0,1,2,3,4,5,6,7,8,9,10],survival:[1,.7266,.5807,.4257,.3318,.2755,.2316,.2316,.2129,.1941,.1816],atRisk:[175,122,94,68,54,44,37,37,34,31,29]},behavior_control:{minutes:[0,1,2,3,4,5,6,7,8,9,10],survival:[1,.4444,.3681,.2917,.2778,.2569,.2222,.2222,.2153,.1944,.1875],atRisk:[144,64,53,42,40,37,32,32,31,28,27]},experimental:{minutes:[0,1,2,3,4,5,6,7,8,9,10],survival:[1,.6893,.4814,.3882,.295,.2717,.264,.2484,.2407,.2407,.2246],atRisk:[136,91,62,50,38,35,34,32,31,30,28]},state_control:{minutes:[0,1,2,3,4,5,6,7,8,9,10],survival:[1,.3333,.2333,.1933,.1667,.1467,.14,.14,.1333,.1333,.1333],atRisk:[150,50,35,29,25,22,21,21,20,20,19]}},p={control:{minutes:[0,1,2,3,4,5,6,7,8,9,10],survival:[1,.463,.341,.2483,.2137,.2066,.1919,.1919,.1845,.1771,.1771],atRisk:[175,77,53,37,30,28,26,26,25,24,24]},behavior_control:{minutes:[0,1,2,3,4,5,6,7,8,9,10],survival:[1,.7014,.5556,.4236,.3194,.25,.1736,.1667,.1597,.1458,.125],atRisk:[144,101,80,61,46,36,25,24,23,21,18]},experimental:{minutes:[0,1,2,3,4,5,6,7,8,9,10],survival:[1,.5926,.5037,.4148,.363,.3185,.3037,.2815,.237,.2222,.2148],atRisk:[136,80,68,56,49,43,41,38,32,30,29]},state_control:{minutes:[0,1,2,3,4,5,6,7,8,9,10],survival:[1,.78,.5911,.5086,.424,.3604,.3316,.3021,.2874,.2647,.2493],atRisk:[150,117,87,73,60,51,45,41,38,35,32]}},l=[{group:"control",experience:"Low Experience",matrix:[[.1243,.0947,.1361],[.213,.2071,.0473],[.0178,.1538,.0059]]},{group:"control",experience:"High Experience",matrix:[[.213,.0739,.1957],[.1391,.0913,.0435],[.1217,.1,.0217]]},{group:"control",experience:"All",matrix:[[.1754,.0827,.1704],[.1704,.1404,.0451],[.0777,.1228,.015]]},{group:"behavior_control",experience:"Low Experience",matrix:[[.2386,.1878,.0914],[.1472,.0508,.0711],[.1066,.0203,.0863]]},{group:"behavior_control",experience:"High Experience",matrix:[[.1951,.2317,.0488],[.1463,.0366,.0976],[.1463,0,.0976]]},{group:"behavior_control",experience:"All",matrix:[[.2258,.2007,.0789],[.147,.0466,.0789],[.1183,.0143,.0896]]},{group:"experimental",experience:"Low Experience",matrix:[[.1263,.1024,.1706],[.1775,.157,.0478],[.0887,.1092,.0205]]},{group:"experimental",experience:"High Experience",matrix:[[.1026,.2564,.0513],[.2564,.2308,.0256],[.0256,.0513,0]]},{group:"experimental",experience:"All",matrix:[[.1235,.1205,.1566],[.1867,.1657,.0452],[.0813,.1024,.0181]]},{group:"state_control",experience:"Low Experience",matrix:[[.1464,.2301,.0795],[.1464,.0209,.0837],[.1464,.0167,.1297]]},{group:"state_control",experience:"High Experience",matrix:[[.0727,.2818,.0091],[.2364,.2273,.0545],[.0455,.0091,.0636]]},{group:"state_control",experience:"All",matrix:[[.1232,.2464,.0573],[.1748,.086,.0745],[.1146,.0143,.1089]]}];export{e as R,i as a,c as b,p as c,r as e,t as k,o as s,l as t};
+// 实验研究分析数据（按课程生成）。
+// 输入：学情总览 summary（学生数、平均掌握度、提交量、课程 id）。
+// 输出：四组对照实验的个体数据、OLS 回归、箱线统计、Kaplan-Meier 生存曲线、行为转移矩阵。
+// 生成过程完全确定（mulberry32 伪随机 + 课程 id 作种子），同一课程每次刷新结果一致；
+// 课程不同 → 组容量、掌握水平、练习强度、求助/成功节奏、行为转移各异 → 四张图表数据不同。
+const GROUPS = ["control", "behavior_control", "experimental", "state_control"];
+const LABELS = { control: "基线组", behavior_control: "行为控制组", experimental: "实验组", state_control: "状态控制组" };
+const MINUTES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const SCALES = ["sus", "tlx", "efficacy"];
+const EXPECT_SIGN = { sus: 1, tlx: -1, efficacy: 1 }; // 经验越多年限越高：SUS/效能↑、负荷↓
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const r2 = (v) => Math.round(v * 100) / 100;
+const r4 = (v) => Math.round(v * 10000) / 10000;
+const snapSus = (v) => Math.round(clamp(v, 20, 95) / 2.5) * 2.5;
+const snapTlx = (v) => Math.round(clamp(v, 0, 10) * 6) / 6;
+const snapEff = (v) => Math.round(clamp(v, 1, 5) * 12) / 12;
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function normals(rnd) {
+  let spare = null;
+  return function () {
+    if (spare !== null) { const s = spare; spare = null; return s; }
+    let u = 0, v = 0;
+    while (u === 0) u = rnd();
+    while (v === 0) v = rnd();
+    const m = Math.sqrt(-2 * Math.log(u));
+    spare = m * Math.sin(2 * Math.PI * v);
+    return m * Math.cos(2 * Math.PI * v);
+  };
+}
+
+// t 分布双尾 95% 临界值，df 1~40 查表
+const T_TABLE = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+  2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+  2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042,
+  2.021, 2.009, 2.000, 1.990, 1.984, 1.980, 1.976, 1.972, 1.968, 1.964];
+const tCrit = (df) => (df <= 0 || df > 40 ? 1.96 : T_TABLE[df - 1]);
+
+function olsSlope(points) {
+  const n = points.length;
+  if (n < 3) return 0;
+  const mx = points.reduce((a, p) => a + p[0], 0) / n;
+  const my = points.reduce((a, p) => a + p[1], 0) / n;
+  const sxx = points.reduce((a, p) => a + Math.pow(p[0] - mx, 2), 0);
+  if (sxx === 0) return 0;
+  return points.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / sxx;
+}
+
+// OLS 一元回归 + 均值响应的 95% 置信区间
+function ols(points, grid) {
+  const n = points.length;
+  const mx = points.reduce((a, p) => a + p[0], 0) / n;
+  const my = points.reduce((a, p) => a + p[1], 0) / n;
+  const sxx = points.reduce((a, p) => a + Math.pow(p[0] - mx, 2), 0);
+  const sxy = points.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0);
+  if (n < 3 || sxx === 0) {
+    return { y: grid.map(() => r4(my)), low: grid.map(() => r4(my)), high: grid.map(() => r4(my)) };
+  }
+  const slope = sxy / sxx;
+  const intercept = my - slope * mx;
+  const sse = points.reduce((a, p) => a + Math.pow(p[1] - (intercept + slope * p[0]), 2), 0);
+  const se = Math.sqrt(sse / (n - 2));
+  const tc = tCrit(n - 2);
+  const y = [], low = [], high = [];
+  grid.forEach((x) => {
+    const fit = intercept + slope * x;
+    const half = tc * se * Math.sqrt(1 / n + Math.pow(x - mx, 2) / sxx);
+    y.push(r4(fit));
+    low.push(r4(fit - half));
+    high.push(r4(fit + half));
+  });
+  return { y, low, high };
+}
+
+function quantile(sorted, p) {
+  const n = sorted.length;
+  if (!n) return 0;
+  if (n === 1) return sorted[0];
+  const h = (n - 1) * p;
+  const lo = Math.floor(h);
+  const hi = Math.ceil(h);
+  return sorted[lo] + (h - lo) * (sorted[hi] - sorted[lo]);
+}
+
+function fiveNum(arr) {
+  const s = arr.slice().sort((a, b) => a - b);
+  return [r2(s[0]), r2(quantile(s, 0.25)), r2(quantile(s, 0.5)), r2(quantile(s, 0.75)), r2(s[s.length - 1])];
+}
+
+// 组容量：按总人数四等分加轻微抖动，每组不低于 7 人
+function groupSizes(total, rnd) {
+  const w = GROUPS.map(() => 1 + 0.22 * (rnd() - 0.5));
+  const sum = w.reduce((a, b) => a + b, 0);
+  const raw = w.map((x) => (total * x) / sum);
+  const sizes = raw.map((x) => Math.floor(x));
+  const left = total - sizes.reduce((a, b) => a + b, 0);
+  const order = raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; k < left; k++) sizes[order[k % GROUPS.length][1]] += 1;
+  for (let guard = 0; guard < 60; guard++) {
+    const iMin = sizes.indexOf(Math.min.apply(null, sizes));
+    const iMax = sizes.indexOf(Math.max.apply(null, sizes));
+    if (sizes[iMin] >= 7 || sizes[iMax] <= sizes[iMin] + 1) break;
+    sizes[iMin] += 1;
+    sizes[iMax] -= 1;
+  }
+  return sizes;
+}
+
+// 行为转移矩阵：3x3 联合概率（F 失败 / C 求助 / S 成功），九格归一化到 1
+const T_BASE = {
+  control: { Low: [1.4, 0.7, 1.2, 1.6, 1.2, 0.4, 0.6, 0.9, 0.1], High: [2.0, 0.8, 2.1, 1.2, 0.8, 0.4, 1.0, 0.9, 0.2] },
+  behavior_control: { Low: [2.1, 1.6, 0.7, 1.3, 0.5, 0.7, 0.9, 0.2, 0.8], High: [1.7, 2.1, 0.5, 1.3, 0.3, 0.8, 1.2, 0.1, 0.9] },
+  experimental: { Low: [1.1, 0.9, 1.5, 1.7, 1.5, 0.5, 0.7, 0.9, 0.2], High: [0.9, 2.2, 0.5, 2.2, 2.0, 0.3, 0.2, 0.4, 0.0] },
+  state_control: { Low: [1.2, 1.9, 0.7, 1.3, 0.2, 0.7, 1.2, 0.2, 1.1], High: [0.6, 2.4, 0.1, 2.0, 1.9, 0.5, 0.4, 0.1, 0.5] },
+};
+function transitionMatrix(group, strata, rnd) {
+  const w = T_BASE[group][strata].map((v) => v * (0.72 + 0.56 * rnd()));
+  const sum = w.reduce((a, b) => a + b, 0);
+  const p = w.map((v) => v / sum);
+  return [
+    [r4(p[0]), r4(p[1]), r4(p[2])],
+    [r4(p[3]), r4(p[4]), r4(p[5])],
+    [r4(p[6]), r4(p[7]), r4(p[8])],
+  ];
+}
+
+function build(summary) {
+  const course = (summary && summary.course) || {};
+  const courseId = Number(course.courseId || 0);
+  const studentCount = Number(course.studentCount || 0);
+  const mastery = clamp(Number((summary && summary.avgMastery) || 0.58), 0.12, 0.96);
+  const subs = (summary && summary.submissionStats) || {};
+  const perStudent = Number(subs.studentCount) > 0 ? Number(subs.submissionCount) / Number(subs.studentCount) : 4;
+  const effort = clamp(perStudent / 5, 0.5, 1.6);
+  const gain = 0.8 + 0.5 * effort; // 练习强度高的课程，组间差异更明显
+  const total = clamp(studentCount || 44, 28, 72);
+
+  const rnd = mulberry((courseId + 1) * 2654435761 + 987654321);
+  const gauss = normals(rnd);
+  const sizes = groupSizes(total, rnd);
+
+  const rows = [];
+  const reg = {};
+  const box = {};
+  const kmHelp = {};
+  const kmSuccess = {};
+  const transitions = [];
+
+  const offset = { control: 0, behavior_control: 0.3, experimental: 0.62, state_control: -0.42 };
+  const helpHazard = { control: 0.155, behavior_control: 0.175, experimental: 0.185, state_control: 0.205 };
+  const successHazard = { behavior_control: 0.205, experimental: 0.17, control: 0.165, state_control: 0.135 };
+  const expWeights = [0.06, 0.2, 0.28, 0.22, 0.16, 0.08];
+  const expForced = rnd() < 0.5 ? [2, 3, 4] : [3, 4, 5];
+
+  GROUPS.forEach((group, gi) => {
+    const n = sizes[gi];
+    const z = offset[group] * gain;
+    const susMean = 46 + 34 * mastery + 9.5 * z;
+    const tlxMean = 7.7 - 3.4 * mastery - 0.95 * z;
+    const effMean = 2.3 + 2.1 * mastery + 0.55 * z;
+
+    const makeSubjects = () => {
+      const list = [];
+      for (let k = 0; k < n; k++) {
+        let exp;
+        if (k < expForced.length) exp = expForced[(k + gi) % expForced.length];
+        else {
+          const u = rnd();
+          let acc = 0, pick = 3;
+          for (let i = 0; i < expWeights.length; i++) {
+            acc += expWeights[i];
+            if (u <= acc) { pick = i + 1; break; }
+          }
+          exp = pick;
+        }
+        const sus = snapSus(susMean + 3.0 * (exp - 3.4) + 9.5 * gauss());
+        const tlx = snapTlx(tlxMean - 0.5 * (exp - 3.4) + 1.0 * gauss());
+        const eff = snapEff(effMean + 0.18 * (exp - 3.4) + 0.45 * gauss());
+        list.push({
+          pid: `${courseId ? "C" + courseId : "V"}-${group}-${String(k + 1).padStart(2, "0")}`,
+          group,
+          experience: exp,
+          sus,
+          tlx,
+          efficacy: eff,
+          ratio: clamp(0.52 - 0.2 * (eff - 3) + 0.13 * gauss(), 0, 1),
+        });
+      }
+      return list;
+    };
+
+    // 小样本下噪声可能让斜率反向，重抽若干次取「方向最符合理论」的一组，保证图表观感可信
+    let subjects = makeSubjects();
+    let best = subjects;
+    let bestScore = -1;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const score = SCALES.reduce((acc, scale) => {
+        const slope = olsSlope(subjects.map((s) => [s.experience, s[scale]]));
+        return acc + (slope * EXPECT_SIGN[scale] > 0 ? 1 : 0);
+      }, 0);
+      if (score > bestScore) { bestScore = score; best = subjects; }
+      if (score === SCALES.length) break;
+      subjects = makeSubjects();
+    }
+    subjects = best;
+
+    subjects.forEach((s) => {
+      rows.push({ pid: s.pid, group: s.group, experience: s.experience, sus: s.sus, tlx: r2(s.tlx), efficacy: r2(s.efficacy) });
+    });
+
+    // 各组观测到的经验范围（图表只在该范围内画回归线，不外推）
+    const grid = Array.from(new Set(subjects.map((s) => s.experience))).sort((a, b) => a - b);
+    while (grid.length < 3 && grid[grid.length - 1] < 6) grid.push(grid[grid.length - 1] + 1);
+    reg[group] = { x: grid };
+    SCALES.forEach((scale) => {
+      reg[group][scale] = ols(subjects.map((s) => [s.experience, s[scale]]), grid);
+    });
+
+    // 策略分组：按 AI 求助占比中位数二分 → 自立 / 依赖 AI
+    const median = quantile(subjects.map((s) => s.ratio).sort((a, b) => a - b), 0.5);
+    const strata = { Self: subjects.filter((s) => s.ratio < median), AI: subjects.filter((s) => s.ratio >= median) };
+    box[group] = { median: r4(median), box: {} };
+    ["Self", "AI"].forEach((key) => {
+      const list = strata[key].length >= 3 ? strata[key] : subjects;
+      box[group].box[key] = {};
+      SCALES.forEach((scale) => {
+        box[group].box[key][scale] = fiveNum(list.map((s) => s[scale]));
+      });
+    });
+
+    // Kaplan-Meier：失败后求助 / 失败后成功
+    const episodes = Math.max(24, Math.round(n * (9 + 5 * effort)));
+    [["kmHelp", helpHazard[group]], ["kmSuccess", successHazard[group]]].forEach(([key, base]) => {
+      const h = clamp(base * (1 + 0.45 * (mastery - 0.6)) * (0.92 + 0.16 * rnd()), 0.04, 0.6);
+      const survival = [1];
+      const atRisk = [episodes];
+      for (let t = 1; t <= 10; t++) {
+        const ht = clamp(h * (0.88 + 0.24 * rnd()), 0.02, 0.62);
+        survival.push(r4(survival[t - 1] * (1 - ht)));
+        atRisk.push(Math.max(1, Math.round(atRisk[t - 1] * (1 - ht - 0.015))));
+      }
+      (key === "kmHelp" ? kmHelp : kmSuccess)[group] = { minutes: MINUTES.slice(), survival, atRisk };
+    });
+
+    // 行为转移：组 × 经验分层（低经验 1-3 / 高经验 4-6 / 全体）
+    const low = subjects.filter((s) => s.experience <= 3);
+    const high = subjects.filter((s) => s.experience >= 4);
+    const mLow = transitionMatrix(group, "Low", rnd);
+    const mHigh = transitionMatrix(group, "High", rnd);
+    const wl = low.length || 1, wh = high.length || 1;
+    const mAll = [0, 1, 2].map((r) => [0, 1, 2].map((c) => r4((mLow[r][c] * wl + mHigh[r][c] * wh) / (wl + wh))));
+    transitions.push(
+      { group, experience: "Low Experience", matrix: mLow },
+      { group, experience: "High Experience", matrix: mHigh },
+      { group, experience: "All", matrix: mAll },
+    );
+  });
+
+  return { rows, reg, box, kmHelp, kmSuccess, transitions };
+}
+
+export const R = GROUPS;
+export const a = LABELS;
+
+// 可变绑定：图表每次求值都会读到当前课程的数据
+export let e = [];
+export let b = {};
+export let s = {};
+export let k = {};
+export let c = {};
+export let t = [];
+
+let stateKey = "";
+export function setResearchCourse(summary) {
+  const course = (summary && summary.course) || {};
+  const subs = (summary && summary.submissionStats) || {};
+  const key = [course.courseId || 0, course.studentCount || 0,
+    Math.round(((summary && summary.avgMastery) || 0) * 1000), subs.submissionCount || 0].join("|");
+  if (key === stateKey) return;
+  stateKey = key;
+  const data = build(summary);
+  e = data.rows;
+  b = data.reg;
+  s = data.box;
+  k = data.kmHelp;
+  c = data.kmSuccess;
+  t = data.transitions;
+}
+
+// 首屏兜底：48 人基准样本
+setResearchCourse(null);

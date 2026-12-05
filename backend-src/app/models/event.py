@@ -19,6 +19,8 @@ class EventLog(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     participant_id = Column(String(255), index=True, nullable=False)
+    # 所属课程 id：NULL = 学生端课程（旧数据），非空 = 教师端某门课程
+    course_id = Column(Integer, index=True, nullable=True)
     timestamp = Column(DateTime, default=lambda: datetime.now(pytz.timezone('Asia/Shanghai')), nullable=False)
     event_type = Column(String(100), nullable=False)
     event_data = Column(JSON)
