@@ -55,8 +55,14 @@
         <div class="panel-header">
           <iconify-icon icon="mdi:progress-check" width="20" height="20"></iconify-icon>
           <h2>知识图谱</h2>
-          <button id="closeGraph" title="关闭">
-            <iconify-icon icon="mdi:close" width="20" height="20"></iconify-icon>
+          <button id="closeGraph" title="关闭" aria-label="关闭">
+            <!-- 用内联 SVG 而非 iconify-icon：该按钮只有一个叉，
+                 内联 SVG 的宽高与居中完全可控，避免自定义元素内部
+                 按 1em 绘制带来的视觉偏移 -->
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+              <path fill="currentColor"
+                d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12z" />
+            </svg>
           </button>
         </div>
         <div class="group" id="cy">

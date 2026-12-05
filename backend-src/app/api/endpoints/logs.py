@@ -56,10 +56,15 @@ def _counts_for(db: Session, d: date) -> Tuple[int, int]:
 
 
 def _growth_rate(current: int, previous: int) -> float:
-    """相对增长率（百分比，保留 1 位小数）：昨日为 0 时，今日有量记 100.0，否则 0.0。"""
+    """相对增长率（小数比例，如 0.238 表示增长 23.8%）。
+
+    前端 formatGrowthRate 会再乘以 100 并拼 "%"（见 utils/index.ts），
+    故此处必须返回比例而非百分数，否则展示会放大 100 倍。
+    昨日为 0 时，今日有量记 1.0，否则 0.0。
+    """
     if previous > 0:
-        return round((current - previous) / previous * 100, 1)
-    return 100.0 if current > 0 else 0.0
+        return round((current - previous) / previous, 4)
+    return 1.0 if current > 0 else 0.0
 
 
 @router.get("/visit-stats", response_model=StandardResponse[VisitStatsVO])
