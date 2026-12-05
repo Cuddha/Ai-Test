@@ -234,11 +234,14 @@ class SectionGenerator:
                     "questions": block["quiz"]["questions"],
                 })
             if kind == "code" and block.get("code"):
+                # block["code"] 里可能自带一个空的 title，展开会覆盖掉下面写的标题，
+                # 导致教师端课程目录里"编程"条目没有文字。这里先剔掉，再显式写标题。
+                code_payload = {k: v for k, v in block["code"].items() if k != "title"}
                 scenes.append({
                     "key": f"{section_key}-code",
                     "type": "code",
+                    **code_payload,
                     "title": f"{section_title} · 编程练习",
-                    **block["code"],
                 })
 
         return {"key": unit_key, "title": module_title,
