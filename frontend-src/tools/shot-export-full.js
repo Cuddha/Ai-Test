@@ -1,8 +1,11 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const CHROME='C:/Program Files/Google/Chrome/Application/chrome.exe';
-const URL_='http://127.0.0.1:8326/#/course-resources';
-const TOKEN='L1Q8ITTnkF4CUIQI_q3RZ3e5VXbx1O3cqfgUDmhMuEU';
+const positional=process.argv.slice(2).filter(x=>!x.startsWith('--'));
+const URL_=positional[0]||'http://127.0.0.1:8326/#/course-resources';
+const cookieArg=process.argv.slice(2).find(x=>x.startsWith('--cookie='));
+const TOKEN=cookieArg?cookieArg.replace('--cookie=','').split('=').slice(1).join('='):'';
+if(!TOKEN){console.error('FATAL: 缺少 --cookie=pbl_session=xxx（不带会停在登录页）');process.exit(1);}
 const OUT='D:/Program/Ai-Test/frontend-src/_shots-live/export-full.png';
 const PORT=9488; const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{

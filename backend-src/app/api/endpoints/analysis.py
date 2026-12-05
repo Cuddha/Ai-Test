@@ -4,8 +4,12 @@
   - BKT 掌握度：Redis JSON `user_profile:{participant_id}` 的 `.bkt_model.{topic_id}`
     （学生端判题通过/失败后由 update_bkt_on_submission 更新），仅统计属于该课程知识点的 topic。
   - 学习进度：`UserProgress`（测试通过才记录 completed_at），按参与人统计完成知识点数。
-  - 行为活跃度：`EventLog` 近 7 天按天计数（平台学习活跃度）。
+  - 行为活跃度：`EventLog` 近 7 天按天计数（按 course_id 只统计该课程自己的行为）。
   - 代码提交：`Submission` 中属于该课程知识点的提交次数 / 参与学生数。
+
+课程隔离：user_progress / submissions / event_logs 均有 course_id 列，
+  course_id 为 NULL 表示学生端课程（历史数据），非空表示教师端某门课程的学习记录；
+  否则各门课程共用 topic id（ch1…）会互相串数据，导致每门课数字都一样。
 
 课程知识点 id 集合来源（coursegen 发布时仅落 chapter_dict，未落 knowledge_dict/learning_path）：
   chapter_dict 各章节 sections.id（即 bodyPath）∪ knowledge_dict 的 keys。
@@ -80,12 +84,14 @@ def _course_topics(content: CourseContent) -> List[str]:
     return [t for t in topics if not (t in seen or seen.add(t))]
 
 
-def _collect_mastery(redis_client: Any, topics: Optional[List[str]] = None
+def _collect_mastery(redis_client: Any, topics: Optional[List[str]] = None,
+                     allowed_pids: Optional[Set[str]] = None
                      ) -> Dict[str, Dict[str, float]]:
     """扫描 Redis 中所有学生档案，返回 {participant_id: {topic_id: mastery_prob}}。
 
     topics 为 None 时收集全部知识点（学生端课程模式）；否则仅保留属于该课程
-    知识点的 topic。Redis 异常时降级为空（不影响其它指标）。
+    知识点的 topic。allowed_pids 用于把学生范围限定到该课程自己的学生，
+    避免各门课程共用 topic id（如 ch1）时互相串数据。Redis 异常时降级为空。
     """
     topic_set = set(topics) if topics is not None else None
     out: Dict[str, Dict[str, float]] = {}
@@ -95,6 +101,8 @@ def _collect_mastery(redis_client: Any, topics: Optional[List[str]] = None
             # str(bytes) 产生 "b'...'" 前缀导致 json().get 查不到 key
             key_str = key.decode("utf-8") if isinstance(key, bytes) else str(key)
             pid = key_str.split(":", 1)[-1]
+            if allowed_pids is not None and pid not in allowed_pids:
+                continue
             try:
                 doc = redis_client.json().get(key_str)
             except Exception:
@@ -119,18 +127,25 @@ def _collect_mastery(redis_client: Any, topics: Optional[List[str]] = None
 
 
 def _aggregate(db: Session, redis_client: Any, topics: Optional[List[str]],
-               course_vo: CourseBriefVO) -> CourseAnalysisSummaryVO:
-    """按给定知识点集合聚合学生端学习数据为学情总览。
+               course_vo: CourseBriefVO,
+               course_id: Optional[int] = None) -> CourseAnalysisSummaryVO:
+    """按课程维度聚合学生端学习数据为学情总览。
 
-    topics=None 表示学生端课程（全量数据）；否则按课程知识点集合过滤。
+    topics=None 表示学生端课程（全量知识点）；否则按课程知识点集合过滤。
+    course_id=None 表示学生端课程（历史数据，course_id IS NULL）；非空则只统计
+    该课程自己的学习记录，保证各门课程的学情互不串数据。
     """
     topic_set = set(topics) if topics is not None else None
     use_filter = topic_set is not None
 
+    # 课程维度过滤条件（NULL = 学生端课程）
+    def _scope(column):
+        return column.is_(None) if course_id is None else (column == course_id)
+
     # ---- 学习进度：UserProgress（课程模式按知识点过滤，学生端模式全量） ----
     completed_by_participant: Counter = Counter()
     prog_topics: Set[str] = set()
-    prog_query = db.query(UserProgress)
+    prog_query = db.query(UserProgress).filter(_scope(UserProgress.course_id))
     if use_filter:
         prog_query = prog_query.filter(UserProgress.topic_id.in_(topic_set))
     for p in prog_query.all():
@@ -138,12 +153,19 @@ def _aggregate(db: Session, redis_client: Any, topics: Optional[List[str]],
         prog_topics.add(p.topic_id)
 
     # ---- 代码提交：Submission ----
-    sub_query = db.query(Submission)
+    sub_query = db.query(Submission).filter(_scope(Submission.course_id))
     if use_filter:
         sub_query = sub_query.filter(Submission.topic_id.in_(topic_set))
     sub_rows = sub_query.all()
     sub_count = len(sub_rows)
     sub_participants: Set[str] = {s.participant_id for s in sub_rows}
+
+    # 该课程出现过的学生（进度 ∪ 提交 ∪ 行为），用于把 Redis 掌握度限定到本课程学生
+    scoped_pids: Set[str] = set(completed_by_participant) | sub_participants
+    scoped_pids |= {
+        pid for (pid,) in db.query(EventLog.participant_id)
+        .filter(_scope(EventLog.course_id)).distinct()
+    }
 
     # 学生端全量模式的知识点总数 = 学生实际涉及的知识点（进度 ∪ 提交）并集，
     # 不能用 BKT 知识点数：真实学生 bkt_model 常为空，会导致 totalCount=0、
@@ -151,8 +173,8 @@ def _aggregate(db: Session, redis_client: Any, topics: Optional[List[str]],
     all_topics: Set[str] = prog_topics | {s.topic_id for s in sub_rows}
     total_topics = len(topic_set) if use_filter else (len(all_topics) or 1)
 
-    # ---- 掌握度：Redis BKT 快照 ----
-    mastery_by_participant = _collect_mastery(redis_client, topics)
+    # ---- 掌握度：Redis BKT 快照（限定到本课程学生） ----
+    mastery_by_participant = _collect_mastery(redis_client, topics, scoped_pids)
 
     mastery_vals: List[float] = []
     topic_avg: Dict[str, List[float]] = defaultdict(list)
@@ -194,12 +216,13 @@ def _aggregate(db: Session, redis_client: Any, topics: Optional[List[str]],
         reverse=True,
     )[:20]
 
-    # ---- 活跃度趋势：近 7 天按天计数（平台学习活跃度） ----
+    # ---- 活跃度趋势：本课程近 7 天按天计数 ----
     today = date.today()
     start = today - timedelta(days=_ACTIVITY_DAYS - 1)
     day_rows = (
         db.query(func.date(EventLog.timestamp).label("d"), func.count(EventLog.id))
         .filter(EventLog.timestamp >= start)
+        .filter(_scope(EventLog.course_id))
         .group_by("d")
         .all()
     )
@@ -259,7 +282,10 @@ def course_analysis_summary(request: Request, course_id: int,
         )
         return _ok(vo)
 
-    row = course.get(db, course_id)
+    # 注意：CRUDCourse 提供的是 get_by_id，不是 get。
+    # 曾误写成 course.get(db, course_id)，导致 AttributeError → 500，
+    # 学情分析页「选择课程」一律报「课程分析失败，请稍后重试」。
+    row = course.get_by_id(db, course_id)
     if row is None:
         raise HTTPException(status_code=404, detail=f"课程不存在: {course_id}")
 
@@ -268,5 +294,6 @@ def course_analysis_summary(request: Request, course_id: int,
     vo = _aggregate(
         db, get_redis_client(), topics,
         CourseBriefVO(courseId=row.id, courseCode=row.course_code, title=row.title),
+        course_id=row.id,
     )
     return _ok(vo)

@@ -13,9 +13,9 @@ TEMPLATES: List[Dict[str, str]] = [
      "checkpoint_paradigm": "code", "language": "python"},
     {"template_id": "cpp-basic", "template_name": "C++ 编程基础",
      "checkpoint_paradigm": "code", "language": "cpp"},
-    # 一句话生成（OpenMAIC 式）：不选模板，LLM 按主题直接生成场景式课件。
+    # 一句话生成：不选模板，LLM 按主题直接生成场景式课件。
     # 仅作为元数据占位，供教师端 getStages 拉取生成阶段；真实生成走 LlmGenerator。
-    {"template_id": "llm", "template_name": "AI 智能生成（OpenMAIC 式）",
+    {"template_id": "llm", "template_name": "AI 智能生成",
      "checkpoint_paradigm": "code", "language": "general"},
 ]
 

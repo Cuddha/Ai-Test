@@ -59,3 +59,19 @@ backend-src/models/*
 
 # 数据库备份与本地临时产物
 _backup_db/
+
+# ============ 本地临时文件（勿入库）============
+# 仓库压缩包及解压出来的副本一律不入库，防止 git add . 误加
+*.zip
+/Ai-Test-main/
+/111.zip
+/_upstream_sync_backup/
+# backend 构建上下文需要 _vendor（Dockerfile 里 COPY _vendor/py/...），
+# 但它是从仓库根 _vendor 复制过来的副本，不重复入库
+/backend-src/_vendor/
+
+# 离线演示页 / 演示数据：由 tools/make_preview_demo.py、tools/gen-analysis-demo.py
+# 现生成，随时可重跑（Docker 起不来时用来验收），生成物本身不入库
+/frontend-src/_preview-demo/
+/frontend-src/_demo-data/
+/_perf/

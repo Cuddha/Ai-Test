@@ -13,7 +13,10 @@ from pydantic import BaseModel
 
 class VisitStatsVO(BaseModel):
     """访问统计（对齐 VisitStatsVO）：
-    今日/累计 PV、UV，以及相对昨日同一时间段的增长率（百分比）。
+    今日/累计 PV、UV，以及相对昨日的增长率。
+
+    uvGrowthRate / pvGrowthRate 是**比率**（0.12 = +12%），
+    教师端会自行乘以 100 并加 % 展示。
     """
     todayUvCount: int = 0
     totalUvCount: int = 0

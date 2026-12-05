@@ -1,0 +1,47 @@
+# 本地开发覆盖配置：把源码目录直接挂进容器，改完刷新即生效，不需要每次 rebuild。
+#
+# 用法（日常开发，二选一）：
+#   start-dev.bat
+#   或  docker compose --env-file .env -f docker-compose.submission.yml -f docker-compose.dev.yml up -d
+#
+# 生效范围：
+#   - 教师端静态资源 frontend-src/teacher-dist/   → 改完刷新浏览器（nginx 已配 no-store）
+#   - 学生端静态资源 frontend-src/html/           → 改完刷新浏览器
+#   - 后端 python 代码 backend-src/app/           → uvicorn 已开 reload，保存后约 1~2 秒自动重启
+#
+# 注意：
+#   1) 参赛/评审仍用 docker-compose.submission.yml（不挂载，从源码重新构建镜像），本文件不影响它。
+#   2) 只有改动 Dockerfile / requirements.txt / 新增系统依赖时，才需要重新 build。
+#   3) celery worker 不跟随 uvicorn 热重载，改了它们用到的代码后执行：
+#        docker restart ats-comp-celery-chat-worker ats-comp-celery-submit-worker
+#        docker restart ats-comp-celery-behavior-worker ats-comp-celery-db-worker ats-comp-celery-beat
+
+services:
+  backend:
+    volumes:
+      - ./backend-src/app:/app/backend/app
+
+  frontend:
+    volumes:
+      - ./frontend-src/teacher-dist:/usr/share/nginx/teacher:ro
+      - ./frontend-src/html:/usr/share/nginx/html:ro
+
+  celery-chat-worker:
+    volumes:
+      - ./backend-src/app:/app/backend/app
+
+  celery-submit-worker:
+    volumes:
+      - ./backend-src/app:/app/backend/app
+
+  celery-behavior-worker:
+    volumes:
+      - ./backend-src/app:/app/backend/app
+
+  celery-db-worker:
+    volumes:
+      - ./backend-src/app:/app/backend/app
+
+  celery-beat:
+    volumes:
+      - ./backend-src/app:/app/backend/app

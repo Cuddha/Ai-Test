@@ -93,6 +93,19 @@ def init_db():
                     conn.execute(text("ALTER TABLE course_content ADD COLUMN scenes JSON"))
                     conn.commit()
                 print("迁移: 已为 course_content 添加列 scenes")
+
+        # 简易迁移：为学习数据表添加 course_id 列（学情分析按课程隔离，若不存在）
+        #   NULL = 学生端课程（历史数据），非空 = 教师端某门课程的学习记录
+        for table in ('user_progress', 'submissions', 'event_logs'):
+            if table in tables:
+                columns = [col['name'] for col in inspector.get_columns(table)]
+                if 'course_id' not in columns:
+                    with engine.connect() as conn:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN course_id INTEGER"))
+                        conn.execute(text(
+                            f"CREATE INDEX IF NOT EXISTS ix_{table}_course_id ON {table} (course_id)"))
+                        conn.commit()
+                    print(f"迁移: 已为 {table} 添加列 course_id")
     except Exception as e:
         print(f"迁移检查/执行失败（可忽略或手动处理）: {e}")
 

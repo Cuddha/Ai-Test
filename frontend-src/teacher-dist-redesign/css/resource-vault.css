@@ -1174,6 +1174,208 @@ input[type="checkbox"] {
 .pv-json-tree .hl-num { color: #fca5a5; }
 .pv-json-tree .hl-kw  { color: #c4b5fd; }
 
+/* --- ⑨ 存入资料：PDF / 表格 / Word / 图片 / 音视频 / 文本 --- */
+.pv-loading { padding: 40px 0; text-align: center; font-size: 13px; color: #94a3b8; }
+
+/* PDF：交给浏览器内置阅读器，撑满工作区 */
+.pv-pdf { width: 100%; }
+.pv-pdf-frame {
+  width: 100%; height: calc(92vh - 300px); min-height: 460px;
+  border: 1px solid #e2e8f0; border-radius: 12px; background: #f1f5f9;
+}
+
+/* 电子表格：行列表头 + 冻结表头 + 数字右对齐 */
+.pv-sheet { display: flex; flex-direction: column; gap: 10px; }
+.pv-sheet-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.pv-sheet-tab {
+  font-size: 12.5px; color: #475569; background: #fff; border: 1px solid #e2e8f0;
+  border-radius: 8px 8px 0 0; padding: 6px 14px; cursor: pointer; transition: all .15s;
+}
+.pv-sheet-tab:hover { border-color: #c7d2fe; color: #2f5fff; }
+.pv-sheet-tab.is-on { background: #2f5fff; border-color: #2f5fff; color: #fff; font-weight: 600; }
+.pv-sheet-scroll {
+  overflow: auto; max-height: calc(92vh - 320px); border: 1px solid #e2e8f0;
+  border-radius: 10px; background: #fff;
+}
+.pv-sheet-table { border-collapse: separate; border-spacing: 0; font-size: 12.5px; color: #1f2937; }
+.pv-sheet-table th, .pv-sheet-table td {
+  border-right: 1px solid #eef2f7; border-bottom: 1px solid #eef2f7;
+  padding: 5px 10px; text-align: left; white-space: pre; max-width: 320px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.pv-sheet-table thead th {
+  position: sticky; top: 0; z-index: 2; background: #f3f6fb; color: #475569;
+  font-weight: 600; text-align: center; font-variant-numeric: tabular-nums;
+}
+.pv-sheet-table tbody th.pv-rownum {
+  position: sticky; left: 0; z-index: 1; background: #f3f6fb; color: #94a3b8;
+  font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; min-width: 42px;
+}
+.pv-sheet-table thead th.pv-corner { left: 0; z-index: 3; }
+.pv-sheet-table td.is-num { text-align: right; font-variant-numeric: tabular-nums; }
+.pv-sheet-table tbody tr:hover td, .pv-sheet-table tbody tr:hover th { background: #f8fbff; }
+.pv-sheet-note { font-size: 12px; color: #94a3b8; }
+.pv-sheet-progress { font-size: 12px; color: #94a3b8; }
+.pv-sheet-more { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Word 文档：A4 纸张观感 */
+.pv-word-scroll { overflow: auto; max-height: calc(92vh - 300px); padding: 4px; background: #eef1f6; border-radius: 12px; }
+.pv-word {
+  width: 794px; max-width: 100%; margin: 12px auto; background: #fff; color: #1f2937;
+  padding: 48px 60px 52px; border-radius: 4px; box-shadow: 0 6px 26px rgba(15, 23, 42, .12);
+  line-height: 1.9; font-size: 13.5px;
+}
+.pv-word h1 { margin: 0 0 10px; font-size: 21px; line-height: 1.45; }
+.pv-word h1.docx-title { text-align: center; letter-spacing: 2px; }
+.pv-word h2 { font-size: 17px; margin: 22px 0 9px; border-left: 4px solid #2f5fff; padding-left: 9px; }
+.pv-word h3 { font-size: 15px; margin: 18px 0 7px; color: #334155; }
+.pv-word h4, .pv-word h5, .pv-word h6 { font-size: 13.5px; margin: 14px 0 6px; color: #475569; }
+.pv-word p { margin: 8px 0; }
+.pv-word ul, .pv-word ol { margin: 8px 0; padding-left: 22px; }
+.pv-word li { margin: 4px 0; }
+.pv-word strong { font-weight: 700; }
+.pv-word table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+.pv-word th, .pv-word td { border: 1px solid #cbd5e1; padding: 6px 9px; font-size: 12.5px; vertical-align: top; }
+.pv-word th { background: #f3f6fb; font-weight: 600; }
+
+/* 图片 */
+.pv-image {
+  display: flex; align-items: center; justify-content: center; padding: 14px;
+  background: #eef1f6; border-radius: 12px; max-height: calc(92vh - 300px); overflow: auto;
+}
+.pv-image img { max-width: 100%; max-height: calc(92vh - 330px); border-radius: 8px; box-shadow: 0 6px 22px rgba(15, 23, 42, .16); }
+
+/* 音视频 */
+.pv-media { display: flex; justify-content: center; padding: 18px; background: #0f172a; border-radius: 12px; }
+.pv-media video { width: 100%; max-height: calc(92vh - 340px); border-radius: 8px; background: #000; }
+.pv-media audio { width: 100%; max-width: 560px; margin: 40px 0; }
+
+/* 纯文本 / 代码：行号槽 + 正文双列 */
+.pv-text {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); overflow: auto;
+  max-height: calc(92vh - 300px); background: #0f172a; border-radius: 12px;
+}
+.pv-text-gutter, .pv-text-body {
+  margin: 0; padding: 14px 0; font-family: "SF Mono", "JetBrains Mono", Consolas, monospace;
+  font-size: 12.5px; line-height: 1.7; white-space: pre;
+}
+.pv-text-gutter { padding-left: 14px; padding-right: 12px; color: #475569; text-align: right; user-select: none; border-right: 1px solid #1e293b; }
+.pv-text-body { padding-left: 14px; padding-right: 16px; color: #e2e8f0; }
+.pv-text-body .k { color: #c4b5fd; }
+.pv-text-body .s { color: #86efac; }
+.pv-text-body .n { color: #fca5a5; }
+.pv-text-body .c { color: #64748b; }
+
+/* 无专属阅读器的上传件：卡片 + 下载 */
+.pv-filecard {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 44px 24px; border: 1px dashed #cbd5e1; border-radius: 14px; background: #fbfcfe; text-align: center;
+}
+.pv-filecard-icon { color: #2f5fff; }
+.pv-filecard h3 { margin: 6px 0 0; font-size: 15px; color: #1e293b; word-break: break-all; }
+.pv-filecard p { margin: 0; font-size: 12.5px; color: #64748b; }
+.pv-filecard-hint { color: #94a3b8; }
+.pv-filecard .btn { margin-top: 10px; }
+
+/* Word：内嵌图片 / 页眉页脚 / 脚注 —— 这三样都不在 document.xml 的文本节点里，
+   要靠 word/_rels/document.xml.rels 才能找回来 */
+.pv-word .docx-img {
+  display: block; max-width: 100%; height: auto; margin: 12px auto;
+  border-radius: 6px; border: 1px solid #e2e8f0;
+}
+.pv-word .docx-hf {
+  margin: 0 0 18px; padding: 8px 12px; border-left: 3px solid #cbd5e1;
+  background: #f8fafc; color: #64748b; font-size: 12px; border-radius: 0 8px 8px 0;
+}
+.pv-word .docx-hf-b { margin: 22px 0 0; }
+.pv-word .docx-hf p { margin: 2px 0; }
+.pv-word .docx-footnotes {
+  margin: 24px 0 0; padding-top: 12px; border-top: 1px solid #e2e8f0;
+  font-size: 12px; color: #475569;
+}
+.pv-word .docx-footnotes h4 { margin: 0 0 6px; font-size: 12.5px; color: #334155; }
+.pv-word .docx-footnotes ol { margin: 0; padding-left: 20px; }
+.pv-word .docx-footnotes li { margin: 4px 0; }
+.pv-word .docx-fn { color: #2f5fff; font-size: 11px; vertical-align: super; }
+/* 文本框：文字在 <wps:txbx><w:txbxContent> 里，不是普通段落 */
+.pv-word .docx-box {
+  margin: 12px 0; padding: 10px 14px; border: 1px dashed #cbd5e1;
+  border-radius: 8px; background: #f8fafc;
+}
+.pv-word .docx-box p { margin: 4px 0; font-size: 13px; color: #334155; }
+/* 脚注 / 尾注编号各自从 1 开始，所以要标类型 */
+.pv-word .docx-fn-kind {
+  font-style: normal; font-size: 11px; color: #94a3b8;
+  border: 1px solid #e2e8f0; border-radius: 4px; padding: 0 4px; margin-right: 4px;
+}
+/* 批注（审阅意见）：正文里只有锚点，正文在 comments.xml */
+.pv-word .docx-cmt { color: #d97706; font-size: 11px; vertical-align: super; }
+.pv-word .docx-comments {
+  margin: 20px 0 0; padding: 10px 14px; border-radius: 8px;
+  background: #fffbeb; border-left: 3px solid #f59e0b;
+  font-size: 12px; color: #78350f;
+}
+.pv-word .docx-comments h4 { margin: 0 0 6px; font-size: 12.5px; color: #92400e; }
+.pv-word .docx-comments ol { margin: 0; padding-left: 20px; }
+.pv-word .docx-comments li { margin: 4px 0; }
+/* 行内公式（OMML）：结构无法完整还原，至少让文字可读 */
+.pv-word .docx-eq {
+  font-family: "Cambria Math", "Times New Roman", serif; font-style: italic;
+  padding: 0 3px; color: #1e293b;
+}
+
+/* PPTX 幻灯片里的表格（挂在 <p:graphicFrame> 下，不在 <p:sp> 里） */
+.pv-slide-table { border-collapse: collapse; margin-top: 12px; width: 100%; }
+.pv-slide-table th, .pv-slide-table td {
+  border: 1px solid rgba(148, 163, 184, .35); padding: 5px 10px;
+  font-size: 12.5px; color: #cbd5e1; text-align: left;
+}
+.pv-slide-table th { background: rgba(148, 163, 184, .15); color: #f1f5f9; font-weight: 600; }
+
+/* PPTX 侧栏的演讲者备注 */
+.pv-notes { margin: 0; font-size: 12.5px; line-height: 1.75; color: #475569; }
+
+/* PPTX 画布里的图片 */
+.pv-slide-pics { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.pv-slide-pics img {
+  max-width: 100%; max-height: 260px; border-radius: 8px;
+  background: #fff; border: 1px solid rgba(148, 163, 184, .3);
+}
+
+/* ZIP 压缩包：目录清单（只读中央目录，不解压） */
+.pv-zip { display: flex; flex-direction: column; gap: 10px; }
+.pv-zip-sum {
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  font-size: 12.5px; color: #475569; background: #f3f6fb; border-radius: 9px; padding: 9px 13px;
+}
+.pv-zip-list {
+  margin: 0; padding: 0; list-style: none; max-height: calc(92vh - 360px); overflow: auto;
+  border: 1px solid #eef2f7; border-radius: 10px; background: #fff;
+}
+.pv-zip-list li {
+  display: flex; align-items: center; gap: 9px; padding: 7px 12px;
+  border-bottom: 1px solid #f1f5f9; font-size: 12.5px; color: #1f2937;
+}
+.pv-zip-list li:last-child { border-bottom: none; }
+.pv-zip-list li:hover { background: #f8fbff; }
+.pv-zip-list iconify-icon { color: #2f5fff; flex: none; }
+.pv-zip-name {
+  flex: 1; min-width: 0; font-family: "SF Mono", Consolas, monospace;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pv-zip-size { flex: none; color: #94a3b8; font-variant-numeric: tabular-nums; }
+.pv-zip-note { font-size: 12px; color: #94a3b8; }
+
+/* PPTX 侧栏的幻灯片目录：可点跳页 */
+.pv-side .pv-panel li[data-go] { cursor: pointer; border-radius: 6px; padding: 3px 6px; margin-left: -6px; }
+.pv-side .pv-panel li[data-go]:hover { background: #eef4ff; color: #2f5fff; }
+.pv-side .pv-panel li[data-go].is-on { background: #e8f0ff; color: #2f5fff; font-weight: 600; }
+
+@media (max-width: 980px) {
+  .pv-word { padding: 30px 26px; }
+  .pv-pdf-frame, .pv-sheet-scroll, .pv-word-scroll, .pv-text { max-height: none; height: auto; }
+}
+
 @media (max-width: 980px) {
   .pv-md { grid-template-columns: 1fr; }
   .pv-md-doc { padding: 26px 22px; }

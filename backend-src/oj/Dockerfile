@@ -1,7 +1,9 @@
 # 基础镜像可替换：国内拉不动 python:3.12-slim 时，在 .env 里指定镜像代理
 # 例如 PYTHON_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/python:3.12-slim
-# 基础镜像钉在 bookworm：python:3.12-slim 已漂移到 Debian trixie，
-# 其中不再提供 openjdk-17-jdk-headless，会导致 apt 安装失败
+#
+# 注意：必须锁定 bookworm。
+# python:3.12-slim 浮动标签现在指向 Debian 13 (trixie)，该源里已没有 openjdk-17，
+# 会导致 apt-get install openjdk-17-jdk-headless 直接 exit 100（Unable to locate package）。
 ARG PYTHON_IMAGE=python:3.12-slim-bookworm
 FROM ${PYTHON_IMAGE}
 
@@ -14,8 +16,10 @@ RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
     fi
 
 # 判题需要 C / C++ 编译器与 JDK（Java 用 javac 编译、java 运行）
+# 用 openjdk-17 | openjdk-21 自动回退，避免基础镜像换发行版版本后又装不上
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc g++ openjdk-17-jdk-headless \
+    && (apt-get install -y --no-install-recommends gcc g++ openjdk-17-jdk-headless \
+        || apt-get install -y --no-install-recommends gcc g++ openjdk-21-jdk-headless) \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

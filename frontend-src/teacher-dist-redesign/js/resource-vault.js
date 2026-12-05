@@ -1036,6 +1036,7 @@
   function closePreview() {
     $('previewModal').classList.add('is-hidden');
     activePreviewItem = null;
+    pvReleaseUrls();          // 关弹窗时回收本次预览创建的 objectURL（字节缓存保留，重开更快）
   }
 
   /* ================= 预览工作台：按资料类型分派专属预览器 =================
@@ -1051,6 +1052,26 @@
 
   var pvState = { slide: 0, docView: 'doc', zoom: 100, file: 0, paper: 'paper', chapter: 0 };
 
+  /* 手动存入的文件 → 按**真实扩展名**挑阅读器。
+     键是扩展名，值是预览器 kind；没列到的走 generic 兜底卡片（仍可下载原文件）。 */
+  var PV_BY_EXT = {
+    pdf: 'pdf',
+    xlsx: 'sheet', csv: 'sheet',
+    docx: 'word',
+    pptx: 'pptx',
+    // 旧版 Office 是 OLE 二进制复合文档（不是 ZIP），浏览器没法可靠解析 ——
+    // 一律走「说明卡片 + 下载原文件」。⚠️ 别把 xls 混进 'sheet'：
+    // 那样会走到 parseXlsx，报出「不是有效的 ZIP / OOXML 文件」，用户完全看不懂。
+    xls: 'legacy', doc: 'legacy', ppt: 'legacy',
+    zip: 'zip',                                   // 只列目录、不解压
+    png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', svg: 'image',
+    mp4: 'media', mov: 'media', webm: 'media', mkv: 'media', avi: 'media',
+    mp3: 'media', wav: 'media', m4a: 'media', ogg: 'media', flac: 'media',
+    txt: 'text', md: 'text', log: 'text', json: 'text', xml: 'text', yml: 'text', yaml: 'text',
+    py: 'text', js: 'text', ts: 'text', java: 'text', c: 'text', cpp: 'text', h: 'text',
+    css: 'text', html: 'text', sh: 'text', sql: 'text', ini: 'text', cfg: 'text'
+  };
+
   function pvKind(it) {
     if (it.format === 'slides') return 'ppt';
     if (it.format === 'handout') return 'doc';
@@ -1061,6 +1082,8 @@
     if (it.format === 'md') return 'md';            // 小节讲义 → Markdown 阅读器
     if (it.format === 'html') return 'htmldoc';     // 课程总览 → HTML 文档
     if (it.format === 'json') return 'json';        // 学习路径 / 知识图谱 / 归档包 → 结构化
+    // 「存入历史资料」上传的真实文件：PDF / Excel / Word / 图片 / 音视频 / 文本
+    if (it.format === 'file') return PV_BY_EXT[fileExt(it.fileName || it.title)] || 'generic';
     return 'generic';
   }
 
@@ -1095,6 +1118,7 @@
     var stage = $('previewStage');
     var tb = $('previewToolbar');
     var fb = $('previewFallback');
+    pvReleaseUrls();          // 换条目/重渲染时回收上一批 objectURL
     stage.innerHTML = '';
     tb.innerHTML = '';
     tb.classList.add('is-hidden');
@@ -1103,6 +1127,7 @@
     if (em) em.classList.add('is-hidden');
     var raw = it.raw || {};
     var kind = pvKind(it);
+    var ext = fileExt(it.fileName || it.title);
     if (kind === 'ppt') return pvPpt(it, raw);
     if (kind === 'doc') return pvDoc(it, raw);
     if (kind === 'paper') return pvPaper(it, raw);
@@ -1112,7 +1137,18 @@
     if (kind === 'md') return pvMd(it, raw);
     if (kind === 'htmldoc') return pvHtmlDoc(it, raw);
     if (kind === 'json') return pvJson(it, raw);
-    // 兜底：没有专属查看器 → 显示「装载了什么」的文字说明
+    // 「存入历史资料」上传的真实文件：PDF / 表格 / Word / 图片 / 音视频 / 文本
+    if (kind === 'pdf') return pvPdf(it);
+    if (kind === 'sheet') return pvSheet(it, ext);
+    if (kind === 'word') return pvWord(it, ext);
+    if (kind === 'pptx') return pvPptx(it);
+    if (kind === 'legacy') return pvFileFallback(it, LEGACY_HINT[ext]);
+    if (kind === 'zip') return pvZipFile(it);
+    if (kind === 'image') return pvImage(it, ext);
+    if (kind === 'media') return pvMedia(it, ext);
+    if (kind === 'text') return pvTextFile(it, ext);
+    // 兜底：上传件给「卡片 + 下载原文件」，生成内容仍给「装载了什么」的文字说明
+    if (it.isUploadedFile) return pvFileFallback(it);
     var v = VIEWER[it.format] || VIEWER.other;
     $('previewViewerIcon').setAttribute('icon', v.icon);
     $('previewViewerTitle').textContent =
@@ -1626,6 +1662,1091 @@
       '</div>';
   }
 
+  /* ================= ⑨ 存入资料的真实预览：PDF / 表格 / Word / 图片 / 音视频 / 文本 =================
+     「存入历史资料」上传的文件以前只有一句「可原样下载」—— 现在按**真实文件类型**打开对应阅读器：
+       · pdf              → 浏览器内置 PDF 阅读器（iframe）
+       · xlsx / xls / csv → 电子表格（多 sheet 切换 / 行列表头 / 冻结表头 / 数字右对齐）
+       · docx / doc       → Word 文档（标题 / 段落 / 列表 / 加粗 / 表格）
+       · png / jpg / …    → 图片
+       · mp4 / mp3 / …    → 音视频播放器
+       · txt / md / 代码  → 带行号的文本（代码走轻量着色）
+
+     **全程零依赖**：xlsx / docx 本质是 ZIP + XML ——
+     用 DataView 解 ZIP 中央目录，用浏览器原生 `DecompressionStream('deflate-raw')` 解压，
+     用内置 `DOMParser` 解 XML。不引任何第三方库，离线可用，也不用改后端。
+
+     ⚠️ 文件字节必须走 fetch 取 Blob：下载端点带 `Content-Disposition: attachment`，
+     直接把 URL 塞进 iframe 会触发**下载**而不是渲染；取成 Blob 再造 objectURL 才行。 */
+
+  var NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  var NS_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+  var fileBlobCache = {};   // archiveId → Promise<Blob>（只缓存字节，不缓存 objectURL）
+  var pvUrls = [];          // 本次预览创建过的 objectURL，重渲染/关弹窗时统一回收
+
+  function pvObjectUrl(blob) {
+    var u = URL.createObjectURL(blob);
+    pvUrls.push(u);
+    return u;
+  }
+
+  function pvReleaseUrls() {
+    pvUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) { /* 已释放 */ } });
+    pvUrls = [];
+  }
+
+  function fetchArchiveBlob(it) {
+    var key = String(it.archiveId);
+    if (fileBlobCache[key]) return fileBlobCache[key];
+    var p = fetch(API.archiveDownload(it.archiveId), { credentials: 'same-origin' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('读取文件失败（HTTP ' + r.status + '）');
+        return r.blob();
+      })
+      .catch(function (e) { delete fileBlobCache[key]; throw e; });
+    fileBlobCache[key] = p;
+    return p;
+  }
+
+  function readArchiveBytes(it) {
+    return fetchArchiveBlob(it).then(function (b) { return b.arrayBuffer(); });
+  }
+
+  function showPvError(e, it) {
+    if (it && pvStale(it)) return;          // 已经切走了，别用错误信息盖掉新预览
+    $('previewStage').innerHTML =
+      '<div class="pv-empty"><b>无法预览这个文件</b><br>' +
+      esc(e && e.message ? e.message : String(e)) + '</div>';
+  }
+
+  /* 异步预览器通用守卫：await 期间用户可能已经切到别的条目或关了弹窗，
+     这时再往舞台上写就会**覆盖掉新预览**（objectURL 也会漏）。
+     每个 .then 开头先过一道这个判断。 */
+  function pvStale(it) { return activePreviewItem !== it; }
+
+  /* ---------- ZIP 读取（零依赖） ---------- */
+
+  function inflateRaw(bytes) {
+    if (typeof DecompressionStream === 'undefined') {
+      return Promise.reject(new Error('当前浏览器不支持解压（缺少 DecompressionStream），请换用新版 Chrome / Edge。'));
+    }
+    // deflate-raw 正是 ZIP 里 method=8 的裸 deflate 数据格式
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+
+  function unzipAll(buf) {
+    var u8 = new Uint8Array(buf), dv = new DataView(buf);
+    // ① 从尾部回扫找 EOCD（0x06054b50），ZIP 注释最长 65535 字节
+    var eocd = -1, floor = Math.max(0, u8.length - 65557);
+    for (var i = u8.length - 22; i >= floor; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return Promise.reject(new Error('不是有效的 ZIP / OOXML 文件'));
+    var count = dv.getUint16(eocd + 10, true), cdOff = dv.getUint32(eocd + 16, true);
+    // ② 遍历中央目录，收集条目元信息
+    var entries = [], p = cdOff;
+    for (var n = 0; n < count; n++) {
+      if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) break;
+      var nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true),
+          cmtLen = dv.getUint16(p + 32, true);
+      entries.push({
+        name: new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nameLen)),
+        method: dv.getUint16(p + 10, true),
+        csize: dv.getUint32(p + 20, true),
+        lho: dv.getUint32(p + 42, true)
+      });
+      p += 46 + nameLen + extraLen + cmtLen;
+    }
+    // ③ 逐个解压。本地头里的 name/extra 长度可能与中央目录不同，必须重新读本地头
+    var out = {};
+    return entries.reduce(function (chain, e) {
+      return chain.then(function () {
+        var lp = e.lho;
+        if (lp + 30 > u8.length || dv.getUint32(lp, true) !== 0x04034b50) return;
+        var ln = dv.getUint16(lp + 26, true), le = dv.getUint16(lp + 28, true);
+        var start = lp + 30 + ln + le;
+        var data = u8.subarray(start, start + e.csize);
+        if (e.method === 0) { out[e.name] = data; return; }
+        if (e.method !== 8) return;                       // 其他压缩算法（罕见）跳过
+        return inflateRaw(data).then(function (r) { out[e.name] = r; });
+      });
+    }, Promise.resolve()).then(function () { return out; });
+  }
+
+  /* 只读 ZIP 中央目录、**完全不解压** —— 用来列压缩包里有什么。
+     大压缩包（几百 MB）不该为了看一眼目录就把整包解一遍。
+     复用和 unzipAll 同一套「回扫找 EOCD」的逻辑，但不碰任何 deflate 数据。 */
+  function listZip(buf) {
+    var u8 = new Uint8Array(buf), dv = new DataView(buf);
+    var eocd = -1, floor = Math.max(0, u8.length - 65557);
+    for (var i = u8.length - 22; i >= floor; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('不是有效的 ZIP 文件（找不到中央目录）');
+    var count = dv.getUint16(eocd + 10, true), p = dv.getUint32(eocd + 16, true);
+    var out = [];
+    for (var n = 0; n < count; n++) {
+      if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) break;
+      var nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true),
+          cmtLen = dv.getUint16(p + 32, true);
+      out.push({
+        // 文件名走 decodeText：ZIP 里只有置了 UTF-8 标志位（bit 11）才是 UTF-8，
+        // 中文老工具打的包常用 GBK 存名字，硬按 UTF-8 解会全变乱码
+        name: decodeText(u8.subarray(p + 46, p + 46 + nameLen)).text,
+        size: dv.getUint32(p + 24, true),      // 解压后大小
+        packed: dv.getUint32(p + 20, true),    // 压缩后大小
+        method: dv.getUint16(p + 10, true)
+      });
+      p += 46 + nameLen + extraLen + cmtLen;
+    }
+    return out;
+  }
+
+  /* ---------- XML 小工具（用内置 DOMParser） ---------- */
+
+  function parseXml(bytes) {
+    return new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'application/xml');
+  }
+  /* ⚠️ XML 文档里 getElementsByTagName 匹配的是**限定名**（qualified name）——
+     `<w:body>` 用 'body' 是查不到的，必须写 'w:body'。docx 的元素普遍带 `w:` 前缀，
+     而 xlsx 多用默认命名空间（无前缀），两者混在一起很容易踩坑。
+     所以这里一律按 **localName** 比对：带不带前缀、前缀叫什么，都不影响。 */
+  function directChild(node, local) {
+    if (!node) return null;                 // 传 null 直接给 null，省得每个调用点都写守卫
+    var k = node.childNodes;
+    for (var i = 0; i < k.length; i++) {
+      if (k[i].nodeType === 1 && k[i].localName === local) return k[i];
+    }
+    return null;
+  }
+  function directChildren(node, local) {
+    var out = [];
+    if (!node) return out;
+    var k = node.childNodes;
+    for (var i = 0; i < k.length; i++) {
+      if (k[i].nodeType === 1 && k[i].localName === local) out.push(k[i]);
+    }
+    return out;
+  }
+  /* 按 localName 收集所有后代（命中后不再往下钻，避免嵌套重复计数） */
+  function byLocal(node, local) {
+    var out = [];
+    if (!node) return out;
+    var k = node.childNodes;
+    for (var i = 0; i < k.length; i++) {
+      var n = k[i];
+      if (n.nodeType !== 1) continue;
+      if (n.localName === local) out.push(n);
+      else out = out.concat(byLocal(n, local));
+    }
+    return out;
+  }
+  function findFirst(node, local) {
+    if (!node) return null;
+    if (node.nodeType === 1 && node.localName === local) return node;
+    var k = node.childNodes;
+    for (var i = 0; i < k.length; i++) {
+      var r = findFirst(k[i], local);
+      if (r) return r;
+    }
+    return null;
+  }
+  /* 取属性也要绕开前缀 */
+  function attrNS(el, name) {
+    if (!el) return null;
+    var v = el.getAttribute('w:' + name);
+    if (v === null) v = el.getAttributeNS(NS_W, name);
+    return v;
+  }
+  /* OOXML 的开关属性：<w:b/> 为开，<w:b w:val="0"/> 为关 */
+  function flagOn(el) {
+    if (!el) return false;
+    var v = attrNS(el, 'val');
+    return !(v === '0' || v === 'false' || v === 'none' || v === 'off');
+  }
+
+  /* ---------- OOXML 关系表（rId → 包内路径） ----------
+     docx / pptx 里的图片、页眉、页脚、脚注**都不在主 XML 里**：
+     主 XML 只有 `<a:blip r:embed="rId10"/>` 这样的**引用**，
+     真实路径记在 `_rels/xxx.xml.rels` 里，字节在 `word/media/` 或 `ppt/media/` 下。
+     只解析主 XML 的文本节点，这些内容会**静默消失** —— 而讲义里图往往比文字更重要。 */
+
+  var IMG_MIME = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+    bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml', tif: 'image/tiff', tiff: 'image/tiff'
+  };
+
+  function mimeOfPath(p) {
+    var m = /\.([a-z0-9]+)$/i.exec(String(p || ''));
+    return (m && IMG_MIME[m[1].toLowerCase()]) || 'application/octet-stream';
+  }
+
+  function isImagePath(p) {
+    var m = /\.([a-z0-9]+)$/i.exec(String(p || ''));
+    return !!(m && IMG_MIME[m[1].toLowerCase()]);
+  }
+
+  /* 把 `base/../media/x.png` 这类路径归一化（Target 可能带 ../ 或开头的 /） */
+  function normPath(p) {
+    var out = [];
+    String(p).split('/').forEach(function (seg) {
+      if (seg === '' || seg === '.') return;
+      if (seg === '..') out.pop();
+      else out.push(seg);
+    });
+    return out.join('/');
+  }
+
+  /* 解析 `_rels/xxx.rels`：rId → 归一化后的包内路径。base 是「被描述的那个部件」所在目录。 */
+  function parseRels(z, relsPath, base) {
+    var out = {};
+    if (!z[relsPath]) return out;
+    byLocal(parseXml(z[relsPath]), 'Relationship').forEach(function (r) {
+      var id = r.getAttribute('Id'), tgt = r.getAttribute('Target') || '';
+      if (!id || !tgt) return;
+      if (/^[a-z]+:/i.test(tgt)) return;               // 外部链接（http / file）跳过
+      out[id] = normPath(base + '/' + tgt);
+    });
+    return out;
+  }
+
+  /* 从元素上取「引用 id」：可能是 r:embed / r:id，带前缀或不带都要吃得下 */
+  function refId(el) {
+    if (!el) return '';
+    return el.getAttribute('r:embed') || el.getAttribute('r:id') ||
+           el.getAttributeNS(NS_REL, 'embed') || el.getAttributeNS(NS_REL, 'id') || '';
+  }
+
+  /* ---------- XLSX → {sheets:[{name, rows}]} ---------- */
+
+  function colIndex(ref) {                    // 'BC12' → 54
+    var m = /^([A-Z]+)/.exec(String(ref || '').toUpperCase());
+    if (!m) return 0;
+    var s = m[1], n = 0;
+    for (var i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+    return n - 1;
+  }
+
+  function colName(i) {                       // 54 → 'BC'
+    var s = '', n = i + 1;
+    while (n > 0) { var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  }
+
+  /* 共享字符串里的 <rPh> 是日文注音，不能混进正文 */
+  function notPhonetic(node) {
+    var p = node.parentNode;
+    while (p && p.localName !== 'si' && p.localName !== 'sst') {
+      if (p.localName === 'rPh') return false;
+      p = p.parentNode;
+    }
+    return true;
+  }
+
+  /* 表格的两道闸门 —— 目标不是「少显示」，而是**别让超大表把页面拖死，同时保证内容全都够得着**：
+
+       · SHEET_PAGE_ROWS：一次渲染多少行。首屏只画这么多，底部给「显示更多」按钮，
+         点一下再多画一批 —— 所以**任何行数最终都能看到**，不是硬截断。
+       · MAX_SHEET_PARSE_ROWS：解析上限。`byLocal(parseXml(xml), 'row')` 会把整张表的
+         行元素先收成数组，几万行光这一步就很慢，所以解析也要有闸门。
+       · MAX_SHEET_COLS：超宽的列直接跳过，不白占内存。
+
+     两道闸门都要**如实写在底栏**：用户必须能分清「文件里就这么多」和「我们没全画」。 */
+  var SHEET_PAGE_ROWS = 2000;
+  var MAX_SHEET_PARSE_ROWS = 20000;
+  var MAX_SHEET_COLS = 80;
+
+  function parseXlsx(buf) {
+    return unzipAll(buf).then(function (z) {
+      // ① 共享字符串表
+      var shared = [];
+      if (z['xl/sharedStrings.xml']) {
+        var sis = byLocal(parseXml(z['xl/sharedStrings.xml']), 'si');
+        for (var i = 0; i < sis.length; i++) {
+          var ts = byLocal(sis[i], 't'), s = '';
+          for (var j = 0; j < ts.length; j++) if (notPhonetic(ts[j])) s += ts[j].textContent;
+          shared.push(s);
+        }
+      }
+      // ② 工作簿 → sheet 名 + rId→目标路径
+      var sheets = [];
+      if (z['xl/workbook.xml']) {
+        var rels = {};
+        if (z['xl/_rels/workbook.xml.rels']) {
+          var rl = byLocal(parseXml(z['xl/_rels/workbook.xml.rels']), 'Relationship');
+          for (var k = 0; k < rl.length; k++) rels[rl[k].getAttribute('Id')] = rl[k].getAttribute('Target');
+        }
+        var sh = byLocal(parseXml(z['xl/workbook.xml']), 'sheet');
+        for (var m = 0; m < sh.length; m++) {
+          var rid = sh[m].getAttribute('r:id') || sh[m].getAttributeNS(NS_REL, 'id');
+          var tgt = rels[rid] || ('worksheets/sheet' + (m + 1) + '.xml');
+          if (tgt.charAt(0) === '/') tgt = tgt.slice(1);
+          else if (tgt.indexOf('xl/') !== 0) tgt = 'xl/' + tgt.replace(/^\.\//, '');
+          sheets.push({ name: sh[m].getAttribute('name') || ('Sheet' + (m + 1)), path: tgt, rows: [] });
+        }
+      }
+      if (!sheets.length) sheets.push({ name: 'Sheet1', path: 'xl/worksheets/sheet1.xml', rows: [] });
+      // ③ 逐个 sheet 解单元格。t="s" 走共享字符串，t="inlineStr" 走内联文本
+      sheets.forEach(function (s) {
+        var xml = z[s.path];
+        if (!xml) return;
+        var rowEls = byLocal(parseXml(xml), 'row');
+        s.totalRows = rowEls.length;                            // 真实行数：只数元素，很便宜
+        var cap = Math.min(rowEls.length, MAX_SHEET_PARSE_ROWS);
+        for (var r = 0; r < cap; r++) {
+          var cells = byLocal(rowEls[r], 'c'), line = [];
+          for (var c = 0; c < cells.length; c++) {
+            var ci = cells[c];
+            var idx = ci.getAttribute('r') ? colIndex(ci.getAttribute('r')) : line.length;
+            if (idx >= MAX_SHEET_COLS) continue;           // 超宽的列直接跳过，别白占内存
+            var t = ci.getAttribute('t'), val = '';
+            var vNode = byLocal(ci, 'v')[0];
+            if (t === 's' && vNode) val = shared[parseInt(vNode.textContent, 10)] || '';
+            else if (t === 'inlineStr') {
+              var its = byLocal(ci, 't');
+              for (var q = 0; q < its.length; q++) val += its[q].textContent;
+            } else if (vNode) val = vNode.textContent;
+            line[idx] = val;
+          }
+          var dense = [];   // 稀疏数组补齐，否则 join 出 undefined
+          for (var x = 0; x < line.length; x++) dense.push(line[x] === undefined ? '' : line[x]);
+          s.rows.push(dense);
+        }
+      });
+      return { sheets: sheets };
+    });
+  }
+
+  /* ---------- CSV → 同构结构 ---------- */
+
+  function parseCsv(text) {
+    var rows = [], row = [], cur = '', q = false, stopped = false;
+    text = String(text).replace(/^\uFEFF/, '');
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n') {
+        row.push(cur); rows.push(row); row = []; cur = '';
+        // 解析上限：超大 CSV 没必要整份解析完（渲染是分批的，但解析一次到位）
+        if (rows.length >= MAX_SHEET_PARSE_ROWS) { stopped = true; break; }
+      } else if (c !== '\r') cur += c;
+    }
+    if (!stopped && (cur !== '' || row.length)) { row.push(cur); rows.push(row); }
+    return { sheets: [{ name: 'CSV', rows: rows, truncated: stopped }] };
+  }
+
+  /* 解码文本：中文环境里最常见的三种编码都要吃下 —— UTF-8 / GBK / UTF-16(带 BOM)。
+     ⚠️ 默认按 UTF-8 解是**错的**：从 Excel 导出的 CSV、记事本另存的 txt 在中文 Windows 上
+     默认就是 GBK，硬按 UTF-8 解会整篇乱码（「学号」变「瀛﹀彿」）。
+     顺序：先看 BOM → 再**严格** UTF-8（fatal:true 会在非法字节上抛）→ 失败才退 GBK。
+     `TextDecoder('gbk')` 浏览器原生支持，不用引库。 */
+  function decodeText(buf) {
+    var u8 = (buf instanceof Uint8Array) ? buf : new Uint8Array(buf);
+    if (u8.length >= 2) {
+      if (u8[0] === 0xFF && u8[1] === 0xFE) return { text: new TextDecoder('utf-16le').decode(u8), enc: 'UTF-16LE' };
+      if (u8[0] === 0xFE && u8[1] === 0xFF) return { text: new TextDecoder('utf-16be').decode(u8), enc: 'UTF-16BE' };
+    }
+    try {
+      return { text: new TextDecoder('utf-8', { fatal: true }).decode(u8), enc: 'UTF-8' };
+    } catch (e) { /* 不是合法 UTF-8，继续试 GBK */ }
+    try {
+      return { text: new TextDecoder('gbk').decode(u8), enc: 'GBK' };
+    } catch (e) {
+      // 连 GBK 都不支持（极老的浏览器）→ 容错模式兜底，至少不抛
+      return { text: new TextDecoder('utf-8').decode(u8), enc: 'UTF-8（容错）' };
+    }
+  }
+
+  /* ---------- DOCX → HTML ---------- */
+
+  function docxRun(r) {
+    var rPr = directChild(r, 'rPr');
+    var bold = flagOn(directChild(rPr, 'b'));
+    var ital = flagOn(directChild(rPr, 'i'));
+    var und = flagOn(directChild(rPr, 'u'));
+    var txt = '', k = r.childNodes;
+    for (var i = 0; i < k.length; i++) {
+      var n = k[i];
+      if (n.nodeType !== 1) continue;
+      if (n.localName === 't') txt += n.textContent;
+      else if (n.localName === 'br') txt += '\n';
+      else if (n.localName === 'tab') txt += '\t';
+      // 图片 / 嵌入对象：这里只有引用，字节在 word/media 下（见 parseRels 的说明）。
+      // 先落一个占位符，由预览器换成真实的 blob URL —— 解析器保持「不碰 DOM / 不造 URL」。
+      else if (n.localName === 'drawing' || n.localName === 'pict' || n.localName === 'object') {
+        // 文本框的文字是**块级内容**，交给 docxParagraph 处理，这里不要重复输出。
+        // ⚠️ 必须是 continue 不能是 return —— return 会退出整个 docxRun 并返回 undefined，
+        // 外层 `out += docxRun(n)` 就把字面量 "undefined" 拼进 HTML 了（截图里真出现过）。
+        if (byLocal(n, 'txbxContent').length) continue;
+        var ref = refId(byLocal(n, 'blip')[0]) || refId(byLocal(n, 'imagedata')[0]);
+        if (ref) txt += '\u0000IMG:' + ref + '\u0000';
+      }
+      // 脚注 / 尾注引用：正文里只是一个标记，正文分别在 footnotes.xml / endnotes.xml
+      // ⚠️ 两者要带类型 —— 否则脚注 1 和尾注 1 都渲染成 [1]，用户分不清，还会以为是重复编号
+      else if (n.localName === 'footnoteReference' || n.localName === 'endnoteReference') {
+        var fid = attrNS(n, 'id');
+        if (fid) txt += '\u0000FN:' + (n.localName === 'endnoteReference' ? '尾注' : '脚注') + ':' + fid + '\u0000';
+      }
+      // 批注锚点：正文里只有一个引用，批注正文在 word/comments.xml
+      else if (n.localName === 'commentReference') {
+        var cid = attrNS(n, 'id');
+        if (cid) txt += '\u0000CM:' + cid + '\u0000';
+      }
+    }
+    if (!txt) return '';
+    var h = esc(txt);
+    if (bold) h = '<strong>' + h + '</strong>';
+    if (ital) h = '<em>' + h + '</em>';
+    if (und) h = '<u>' + h + '</u>';
+    return h;
+  }
+
+  /* 公式（OMML）：`<m:oMath>` 是 `<w:p>` 的**直接子节点**，不在 `<w:r>` 里。
+     结构（分式/上下标）没法完整还原，但**文字一个都不能丢** ——
+     递归取所有 `<m:t>`，分式补一个 `/` 让它读得通。 */
+  function mathText(node) {
+    var out = '';
+    (function walk(n) {
+      if (!n) return;
+      var k = n.childNodes;
+      for (var i = 0; i < k.length; i++) {
+        var c = k[i];
+        if (c.nodeType !== 1) continue;
+        if (c.localName === 't') { out += c.textContent; continue; }
+        if (c.localName === 'f') {                       // 分式：分子/分母
+          walk(directChild(c, 'num'));
+          out += '/';
+          walk(directChild(c, 'den'));
+          continue;
+        }
+        walk(c);
+      }
+    })(node);
+    return esc(out);
+  }
+
+  function docxInline(node) {
+    var out = '', k = node.childNodes;
+    for (var i = 0; i < k.length; i++) {
+      var n = k[i];
+      if (n.nodeType !== 1) continue;
+      if (n.localName === 'r') out += docxRun(n);
+      else if (n.localName === 'hyperlink') out += docxInline(n);
+      else if (n.localName === 'oMath' || n.localName === 'oMathPara') {
+        out += '<span class="docx-eq">' + mathText(n) + '</span>';
+      }
+    }
+    return out;
+  }
+
+  function docxParagraph(p) {
+    var pPr = directChild(p, 'pPr'), style = '';
+    if (pPr) {
+      var st = directChild(pPr, 'pStyle');
+      if (st) style = attrNS(st, 'val') || '';
+    }
+    var html = docxInline(p).replace(/\n/g, '<br>');
+    /* 文本框：文字在 `<wps:txbx><w:txbxContent>` 里，是**块级内容**。
+       放在段落这一层处理最省事 —— 不用往 docxRun 里塞占位符、也不用跨函数传上下文。 */
+    var box = byLocal(p, 'txbxContent')[0];
+    var boxHtml = box ? docxBlocks(box) : '';
+    var m = /^Heading\s*([1-6])$/i.exec(style);
+    var out;
+    if (m) { var lv = parseInt(m[1], 10); out = '<h' + lv + '>' + html + '</h' + lv + '>'; }
+    else if (/^Title$/i.test(style)) out = '<h1 class="docx-title">' + html + '</h1>';
+    else if (pPr && directChild(pPr, 'numPr')) out = '<li>' + html + '</li>';
+    else if (!html.replace(/<[^>]*>/g, '').replace(/\s|&nbsp;/g, '')) out = '';
+    else out = '<p>' + html + '</p>';
+    // 段落里只有文本框时，out 会是空串，但框里的内容不能丢
+    if (boxHtml) out += '<div class="docx-box">' + boxHtml + '</div>';
+    return out;
+  }
+
+  function docxCell(tc) {
+    var parts = directChildren(tc, 'p').map(function (p) { return docxInline(p); });
+    return parts.filter(function (s) { return s.trim(); }).join('<br>');
+  }
+
+  function docxTable(tbl) {
+    var trs = byLocal(tbl, 'tr'), out = '';
+    for (var i = 0; i < trs.length; i++) {
+      var tcs = directChildren(trs[i], 'tc'), cells = '';
+      for (var j = 0; j < tcs.length; j++) {
+        cells += (i === 0 ? '<th>' : '<td>') + docxCell(tcs[j]) + (i === 0 ? '</th>' : '</td>');
+      }
+      out += '<tr>' + cells + '</tr>';
+    }
+    return '<table>' + out + '</table>';
+  }
+
+  /* 把一段 OOXML 容器（body / hdr / ftr）里的块级内容转成 HTML */
+  function docxBlocks(node) {
+    var html = '', k = node ? node.childNodes : [];
+    for (var i = 0; i < k.length; i++) {
+      var n = k[i];
+      if (n.nodeType !== 1) continue;
+      if (n.localName === 'p') html += docxParagraph(n);
+      else if (n.localName === 'tbl') html += docxTable(n);
+    }
+    return html;
+  }
+
+  /* 解析 Word 文档 → { html, header, footer, footnotes, images }
+     ⚠️ 只解析 document.xml 的 <w:t> 文本节点是**不够的** ——
+     图片、页眉、页脚、脚注都不在那里，它们只有引用，实体在别处：
+       · 图片 → word/media/*，路径记在 word/_rels/document.xml.rels
+       · 页眉/页脚 → word/headerN.xml / word/footerN.xml（同一张 rels 表）
+       · 脚注 → word/footnotes.xml，正文里只有 <w:footnoteReference w:id="N"/>
+     漏掉它们，一份带插图的讲义点开就只剩干巴巴的文字。 */
+  function parseDocx(buf) {
+    return unzipAll(buf).then(function (z) {
+      var xml = z['word/document.xml'];
+      if (!xml) throw new Error('不是有效的 Word 文档（缺少 word/document.xml）');
+      var doc = parseXml(xml);
+      // ⚠️ 这里必须是 localName 查找：body 是 `<w:body>`，
+      // 用 getElementsByTagName('body') 会查不到 → 正文直接变空。
+      var body = findFirst(doc, 'body') || doc.documentElement;
+      var rels = parseRels(z, 'word/_rels/document.xml.rels', 'word');
+
+      var images = {}, headerHtml = '', footerHtml = '', footnotes = [], comments = [];
+      var fnPath = '', enPath = '', cmPath = '';
+      Object.keys(rels).forEach(function (rid) {
+        var p = rels[rid];
+        if (!z[p]) return;
+        if (isImagePath(p)) { images[rid] = { mime: mimeOfPath(p), bytes: z[p] }; return; }
+        if (/^word\/footnotes\.xml$/.test(p)) { fnPath = p; return; }
+        if (/^word\/endnotes\.xml$/.test(p)) { enPath = p; return; }
+        if (/^word\/comments\.xml$/.test(p)) { cmPath = p; return; }
+        if (!/^word\/(header|footer)\d*\.xml$/.test(p)) return;
+        var h = docxBlocks(parseXml(z[p]).documentElement);
+        if (p.indexOf('/header') >= 0) headerHtml += h; else footerHtml += h;
+      });
+
+      // 批注（审阅意见）：正文里只有锚点，正文在 word/comments.xml
+      if (cmPath && z[cmPath]) {
+        byLocal(parseXml(z[cmPath]), 'comment').forEach(function (c) {
+          var cid = attrNS(c, 'id');
+          if (!cid) return;
+          var author = c.getAttribute('w:author') || c.getAttributeNS(NS_W, 'author') || '';
+          var ct = directChildren(c, 'p').map(function (p) { return docxInline(p); })
+            .filter(function (s) { return s.trim(); }).join(' ');
+          if (ct.trim()) comments.push({ id: cid, author: author, text: ct });
+        });
+      }
+
+      /* 脚注 / 尾注正文。**两个都要解析** —— 正文里输出了 [id] 标记却没有对应正文，
+         就是悬空引用；而且脚注 1 与尾注 1 编号相同，必须带 kind 才分得清。
+         id 为 -1 / 0 的是「分隔符」项，不是真注。 */
+      function collectNotes(path, kind, root) {
+        if (!path || !z[path]) return;
+        byLocal(parseXml(z[path]), root).forEach(function (n) {
+          var id = attrNS(n, 'id');
+          if (!id || id === '-1' || id === '0') return;
+          var t = directChildren(n, 'p').map(function (p) { return docxInline(p); })
+            .filter(function (s) { return s.trim(); }).join(' ');
+          if (t.trim()) footnotes.push({ id: id, kind: kind, text: t });
+        });
+      }
+      collectNotes(fnPath, '脚注', 'footnote');
+      collectNotes(enPath, '尾注', 'endnote');
+
+      var html = docxBlocks(body);
+      // 连续的 <li> 合并进 <ul>（docx 的列表项是各自独立的段落）
+      html = html.replace(/(?:<li>[\s\S]*?<\/li>)+/g, function (m) { return '<ul>' + m + '</ul>'; });
+      // 脚注 / 尾注引用标记 → 上标 [N]（带 title 说明类型）
+      html = html.replace(/\u0000FN:([^\u0000:]+):([^\u0000]+)\u0000/g, function (m, kind, id) {
+        return '<sup class="docx-fn" title="' + esc(kind) + '">[' + esc(id) + ']</sup>';
+      });
+      // 批注锚点 → 上标 [批注 N]
+      html = html.replace(/\u0000CM:([^\u0000]+)\u0000/g, function (m, id) {
+        return '<sup class="docx-cmt" title="批注">[批注 ' + esc(id) + ']</sup>';
+      });
+      return { html: html, header: headerHtml, footer: footerHtml,
+               footnotes: footnotes, comments: comments, images: images };
+    });
+  }
+
+  /* ---------- PPTX → [{title, lines[]}] ---------- */
+
+  function slideNo(s) { return parseInt(String(s).replace(/\D+/g, ''), 10) || 0; }
+
+  /* 解析 PPTX → { slides:[{title, lines, pics}], images }
+     图片和 docx 一样只有引用（`<a:blip r:embed>`），路径在
+     `ppt/slides/_rels/slideN.xml.rels` 里。**每一页有自己的一张 rels 表，
+     rId 在页与页之间会重名**，所以图片的键要带上页名。 */
+  function parsePptx(buf) {
+    return unzipAll(buf).then(function (z) {
+      // 按 slideN.xml 里的**数字**排序 —— 字典序会把 slide10 排到 slide2 前面
+      var names = Object.keys(z).filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); });
+      if (!names.length) throw new Error('不是有效的 PowerPoint 文件（缺少 ppt/slides/slideN.xml）');
+      names.sort(function (a, b) { return slideNo(a) - slideNo(b); });
+
+      var images = {};
+      var slides = names.map(function (n, idx) {
+        var dir = n.replace(/\/[^/]+$/, '');                                 // ppt/slides
+        var rels = parseRels(z, dir + '/_rels/' + n.replace(/^.*\//, '') + '.rels', dir);
+        var doc = parseXml(z[n]);
+        var title = '', lines = [], pics = [];
+        byLocal(doc, 'sp').forEach(function (sp) {
+          // 形状里每个 <a:p> 是一个段落；段内可能被拆成多个 <a:t> run，要拼起来
+          var paras = byLocal(sp, 'p').map(function (p) {
+            return byLocal(p, 't').map(function (t) { return t.textContent; }).join('');
+          }).filter(function (s) { return s.trim(); });
+          if (!paras.length) return;
+          // 标题占位符：<p:nvSpPr><p:nvPr><p:ph type="title"/>（居中标题是 ctrTitle）
+          var isTitle = byLocal(sp, 'ph').some(function (ph) {
+            var ty = (ph.getAttribute('type') || '').toLowerCase();
+            return ty === 'title' || ty === 'ctrtitle';
+          });
+          if (isTitle && !title) { title = paras.join(' '); return; }
+          paras.forEach(function (t) { lines.push(t); });
+        });
+        // 图片：<p:pic> 里的 <a:blip r:embed="rIdN">
+        byLocal(doc, 'pic').forEach(function (pic) {
+          var rid = refId(byLocal(pic, 'blip')[0]);
+          var p = rid ? rels[rid] : '';
+          if (!p || !z[p] || !isImagePath(p)) return;
+          var key = n + '#' + rid;
+          images[key] = { mime: mimeOfPath(p), bytes: z[p] };
+          pics.push(key);
+        });
+        /* 表格：挂在 `<p:graphicFrame>` 下，**不是 `<p:sp>`** ——
+           只遍历 <p:sp> 的话，表格里的文字会整块消失（而讲义里表格很常见）。 */
+        var table = [];
+        byLocal(doc, 'tbl').forEach(function (tbl) {
+          byLocal(tbl, 'tr').forEach(function (tr) {
+            table.push(byLocal(tr, 'tc').map(function (tc) {
+              return byLocal(tc, 'p').map(function (p) {
+                return byLocal(p, 't').map(function (t) { return t.textContent; }).join('');
+              }).filter(function (s) { return s.trim(); }).join(' ');
+            }));
+          });
+        });
+        // 演讲者备注：rels 里 type 以 notesSlide 结尾，实体在 ppt/notesSlides/ 下
+        var notes = '';
+        Object.keys(rels).forEach(function (rid) {
+          var p = rels[rid];
+          if (notes || !/notesSlide\d+\.xml$/.test(p) || !z[p]) return;
+          notes = byLocal(parseXml(z[p]), 'p').map(function (np) {
+            return byLocal(np, 't').map(function (t) { return t.textContent; }).join('');
+          }).filter(function (s) { return s.trim(); }).join(' ');
+        });
+        // 没有标题占位符的版式（有些模板整页都是文本框）→ 拿第一行当标题，免得画布顶部空着
+        if (!title && lines.length) title = lines.shift();
+        return { title: title || ('第 ' + (idx + 1) + ' 页'), lines: lines, pics: pics,
+                 table: table, notes: notes };
+      });
+      return { slides: slides, images: images };
+    });
+  }
+
+  /* ---------- 各预览器 ---------- */
+
+
+  function pvPdf(it) {
+    pvToolbar('<span class="pv-label"><iconify-icon icon="mdi:file-pdf-box" width="14"></iconify-icon> PDF 文档</span>' +
+      '<span class="pv-spacer"></span>' +
+      '<button class="btn btn-ghost" id="pvOpenWin"><iconify-icon icon="mdi:open-in-new" width="14"></iconify-icon> 新窗口打开</button>');
+    $('previewStage').innerHTML = '<div class="pv-loading">正在读取 PDF…</div>';
+    fetchArchiveBlob(it).then(function (blob) {
+      if (pvStale(it)) return null;
+      // 先读前 5 个字节验魔数：扩展名是 .pdf 不代表内容真是 PDF
+      // （上传时选错文件、或传了一半就断了，都会走到这里）
+      return blob.slice(0, 5).arrayBuffer().then(function (head) { return { blob: blob, head: head }; });
+    }).then(function (r) {
+      if (!r || pvStale(it)) return;
+      var sig = String.fromCharCode.apply(null, new Uint8Array(r.head));
+      if (sig.indexOf('%PDF') !== 0) {
+        showPvError(new Error('这个文件不是有效的 PDF（缺少 %PDF 文件头）。' +
+          '可能是上传时选错了文件，或者文件本身已损坏。'), it);
+        return;
+      }
+      // 重新包一层并显式声明类型：后端可能回 octet-stream，浏览器就不认了
+      var url = pvObjectUrl(new Blob([r.blob], { type: 'application/pdf' }));
+      $('previewStage').innerHTML =
+        '<div class="pv-pdf"><iframe class="pv-pdf-frame" src="' + url + '" title="PDF 预览"></iframe></div>';
+      var btn = $('pvOpenWin');
+      if (btn) btn.onclick = function () { window.open(url, '_blank'); };
+    }).catch(function (e) { showPvError(e, it); });
+  }
+
+  function pvSheet(it, ext) {
+    pvToolbar('<span class="pv-label"><iconify-icon icon="mdi:file-excel-outline" width="14"></iconify-icon> 电子表格</span>' +
+      '<span class="pv-spacer"></span><span class="pv-label" id="pvSheetInfo"></span>');
+    $('previewStage').innerHTML = '<div class="pv-loading">正在解析表格…</div>';
+    readArchiveBytes(it).then(function (buf) {
+      if (ext !== 'csv') return parseXlsx(buf);
+      var d = decodeText(buf);          // CSV 可能是 GBK —— 不能硬按 UTF-8 解
+      return { sheets: parseCsv(d.text).sheets, enc: d.enc };
+    }).then(function (d) {
+      if (pvStale(it)) return;
+      var sheets = (d.sheets || []).filter(function (s) { return (s.rows || []).length; });
+      if (!sheets.length) throw new Error('表格里没有可显示的数据（可能全是空行）');
+      drawSheet(sheets, d.enc);
+    }).catch(function (e) { showPvError(e, it); });
+  }
+
+  /* 表格的闸门在解析器段（SHEET_PAGE_ROWS / MAX_SHEET_PARSE_ROWS / MAX_SHEET_COLS）—— 见那里的说明 */
+
+  function drawSheet(sheets, enc) {
+    var si = 0;
+    var shown = SHEET_PAGE_ROWS;      // 当前画到第几行；「显示更多」每次加一批
+    function draw() {
+      var s = sheets[si], rows = s.rows || [];
+      var nCols = 0;
+      rows.slice(0, shown).forEach(function (r) { if (r.length > nCols) nCols = r.length; });
+      nCols = Math.min(nCols, MAX_SHEET_COLS);
+      var head = '<tr><th class="pv-corner"></th>';
+      for (var c = 0; c < nCols; c++) head += '<th>' + colName(c) + '</th>';
+      head += '</tr>';
+      var body = '';
+      var upTo = Math.min(rows.length, shown);
+      for (var r = 0; r < upTo; r++) {
+        var line = rows[r] || [];
+        body += '<tr><th class="pv-rownum">' + (r + 1) + '</th>';
+        for (var c2 = 0; c2 < nCols; c2++) {
+          var v = line[c2] === undefined ? '' : String(line[c2]);
+          // 纯数字右对齐，跟 Excel 的习惯一致
+          var num = v !== '' && /^-?\d+(\.\d+)?$/.test(v.replace(/,/g, ''));
+          body += '<td' + (num ? ' class="is-num"' : '') + '>' + esc(v) + '</td>';
+        }
+        body += '</tr>';
+      }
+      var tabs = sheets.length > 1
+        ? '<div class="pv-sheet-tabs">' + sheets.map(function (x, i) {
+            return '<button class="pv-sheet-tab' + (i === si ? ' is-on' : '') + '" data-i="' + i + '">' +
+              esc(x.name) + '</button>';
+          }).join('') + '</div>'
+        : '';
+      /* 行数文案必须让用户分清三件事：
+         ① 文件里就这么多；② 我们没全画（还能点「显示更多」）；③ 解析闸门截断了（再点也看不到）。 */
+      var rest = rows.length - upTo;
+      var rowText;
+      if (s.totalRows && s.totalRows > rows.length) {
+        rowText = '共 ' + s.totalRows + ' 行（文件过大，已加载前 ' + rows.length + ' 行）';
+      } else if (s.truncated) {
+        rowText = '已加载前 ' + rows.length + ' 行（文件更大）';
+      } else if (s.totalRows) {
+        rowText = '共 ' + s.totalRows + ' 行';
+      } else {
+        rowText = rows.length + ' 行';
+      }
+      $('previewStage').innerHTML =
+        '<div class="pv-sheet">' + tabs +
+          '<div class="pv-sheet-scroll"><table class="pv-sheet-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+          (rest > 0
+            ? '<div class="pv-sheet-more"><button class="btn btn-dark" id="pvSheetMore">' +
+              '显示更多（还有 ' + rest + ' 行）</button>' +
+              // 进度提示用**单独的类名**：跟底部汇总行共用 .pv-sheet-note 的话，
+              // querySelector('.pv-sheet-note') 会取到这一个，断言就指错了元素。
+              '<span class="pv-sheet-progress">已显示 ' + upTo + ' / ' + rows.length + ' 行</span></div>'
+            : '') +
+          '<div class="pv-sheet-note">' + esc(s.name) + ' · ' + rowText + ' × ' + nCols + ' 列' +
+            (enc ? ' · 编码 ' + esc(enc) : '') +
+            (nCols >= MAX_SHEET_COLS ? '（仅显示前 ' + MAX_SHEET_COLS + ' 列）' : '') + '</div>' +
+        '</div>';
+      var info = $('pvSheetInfo');
+      if (info) info.textContent = sheets.length + ' 个工作表';
+      var more = $('pvSheetMore');
+      if (more) more.onclick = function () { shown += SHEET_PAGE_ROWS; draw(); };
+      Array.prototype.forEach.call($('previewStage').querySelectorAll('.pv-sheet-tab'), function (b) {
+        b.onclick = function () {
+          si = parseInt(b.dataset.i, 10) || 0;
+          shown = SHEET_PAGE_ROWS;      // 换工作表要把「显示更多」的进度重置
+          draw();
+        };
+      });
+    }
+    draw();
+  }
+
+  function pvWord(it, ext) {
+    pvToolbar('<span class="pv-label"><iconify-icon icon="mdi:file-word-outline" width="14"></iconify-icon> Word 文档</span>' +
+      '<span class="pv-spacer"></span><span class="pv-label">' + (ext || '').toUpperCase() + '</span>');
+    $('previewStage').innerHTML = '<div class="pv-loading">正在解析文档…</div>';
+    // 旧版 .doc 已在 pvKind 里分到 'legacy'，走不到这里 —— 这里只处理 docx
+    readArchiveBytes(it).then(parseDocx).then(function (doc) {
+      if (pvStale(it)) return;
+      /* 正文里的图片只是占位符，真正的字节在同一个 zip 的 word/media 下 —— 这里换成 blob URL。
+         用 blob 而不是 base64：省 1/3 体积，也不把二进制塞进 DOM 字符串里。 */
+      function resolve(h) {
+        return String(h || '').replace(/\u0000IMG:([^\u0000]+)\u0000/g, function (m, rid) {
+          var im = doc.images[rid];
+          if (!im) return '';                    // 图不在包里（文档被裁剪过）→ 别留占位符
+          return '<img class="docx-img" src="' +
+            pvObjectUrl(new Blob([im.bytes], { type: im.mime })) + '" alt="">';
+        });
+      }
+      var parts = '';
+      if (doc.header) parts += '<div class="docx-hf">' + resolve(doc.header) + '</div>';
+      parts += resolve(doc.html) || '<p class="pv-md-empty">（文档没有正文内容）</p>';
+      if (doc.footnotes && doc.footnotes.length) {
+        // 脚注与尾注编号各自从 1 开始，所以要标出类型，否则两条 [1] 看着像重复
+        parts += '<div class="docx-footnotes"><h4>脚注与尾注</h4><ol>' +
+          doc.footnotes.map(function (f) {
+            return '<li><b>[' + esc(f.id) + ']</b> ' +
+              (f.kind ? '<em class="docx-fn-kind">' + esc(f.kind) + '</em> ' : '') +
+              resolve(f.text) + '</li>';
+          }).join('') + '</ol></div>';
+      }
+      if (doc.comments && doc.comments.length) {
+        parts += '<div class="docx-comments"><h4>批注</h4><ol>' +
+          doc.comments.map(function (c) {
+            return '<li><b>[批注 ' + esc(c.id) + ']</b> ' +
+              (c.author ? '<em class="docx-fn-kind">' + esc(c.author) + '</em> ' : '') +
+              resolve(c.text) + '</li>';
+          }).join('') + '</ol></div>';
+      }
+      if (doc.footer) parts += '<div class="docx-hf docx-hf-b">' + resolve(doc.footer) + '</div>';
+      $('previewStage').innerHTML =
+        '<div class="pv-word-scroll"><div class="pv-word">' + parts + '</div></div>';
+    }).catch(function (e) { showPvError(e, it); });
+  }
+
+  function pvImage(it, ext) {
+    pvToolbar('<span class="pv-label"><iconify-icon icon="mdi:file-image-outline" width="14"></iconify-icon> 图片</span>' +
+      '<span class="pv-spacer"></span><span class="pv-label">' + (ext || '').toUpperCase() + '</span>');
+    /* 直接用下载地址 —— `<img>` 是**子资源**，`Content-Disposition: attachment` 拦不住它
+       （那东西只管「导航」和 `<a>` 触发的下载）。实测 naturalWidth 正常。
+       省掉一次 fetch→Blob→objectURL 往返，大图也不用先整个进内存。
+       ⚠️ 别把这条规则套到 `<iframe>` 上 —— iframe 是导航，会被 disposition 变成下载。 */
+    $('previewStage').innerHTML =
+      '<div class="pv-image"><img src="' + API.archiveDownload(it.archiveId) + '" alt="' +
+      esc(it.fileName || it.title) + '"></div>';
+    // 解码失败（选错文件 / 文件损坏）时别只留一个裂图图标，给一句人话
+    var img = $('previewStage').querySelector('img');
+    if (img) img.onerror = function () {
+      if (pvStale(it)) return;
+      showPvError(new Error('这个文件不是有效的图片（浏览器无法解码）。' +
+        '可能是上传时选错了文件，或者文件本身已损坏。'), it);
+    };
+  }
+
+  function pvMedia(it, ext) {
+    var isVideo = ['mp4', 'mov', 'webm', 'mkv', 'avi'].indexOf(ext) >= 0;
+    var tag = isVideo ? 'video' : 'audio';
+    pvToolbar('<span class="pv-label"><iconify-icon icon="' + (isVideo ? 'mdi:file-video-outline' : 'mdi:file-music-outline') +
+      '" width="14"></iconify-icon> ' + (isVideo ? '视频' : '音频') + '</span>' +
+      '<span class="pv-spacer"></span><span class="pv-label">' + (ext || '').toUpperCase() + '</span>');
+    /* 同样直接用下载地址（媒体元素也是子资源）。好处很实在：
+       · 浏览器自己流式拉取，**不会像 fetch→Blob 那样把整个几百 MB 的视频读进内存**；
+       · 服务端支持 Range（实测 206 + accept-ranges: bytes），所以进度条能真的拖动。
+       实测：octet-stream 的 wav 直连也能播（readyState=4、duration 正确），
+       浏览器对媒体会按内容嗅探，不看 Content-Type。 */
+    $('previewStage').innerHTML =
+      '<div class="pv-media"><' + tag + ' src="' + API.archiveDownload(it.archiveId) +
+      '" controls preload="metadata">' + (isVideo ? '' : '您的浏览器不支持音频播放。') + '</' + tag + '></div>';
+    var el = $('previewStage').querySelector(tag);
+    if (el) el.onerror = function () {
+      if (pvStale(it)) return;
+      showPvError(new Error('这个' + (isVideo ? '视频' : '音频') + '无法播放。' +
+        '可能是浏览器不支持它的编码格式，或者文件本身已损坏。'), it);
+    };
+  }
+
+  function pvTextFile(it, ext) {
+    var codeLike = ['py', 'js', 'ts', 'java', 'c', 'cpp', 'h', 'css', 'sh', 'sql', 'json', 'xml', 'yml', 'yaml'].indexOf(ext) >= 0;
+    pvToolbar('<span class="pv-label"><iconify-icon icon="mdi:text-box-outline" width="14"></iconify-icon> 文本</span>' +
+      '<span class="pv-spacer"></span><span class="pv-label" id="pvTextInfo"></span>');
+    $('previewStage').innerHTML = '<div class="pv-loading">正在读取文本…</div>';
+    readArchiveBytes(it).then(function (buf) {
+      if (pvStale(it)) return;
+      // 不能直接用 blob.text()：那等于硬按 UTF-8 解，GBK 的 txt 会整篇乱码
+      var d = decodeText(buf);
+      var txt = d.text.replace(/^\uFEFF/, '');
+      var lines = txt.split('\n');
+      var shown = lines.slice(0, 5000);
+      var gutter = shown.map(function (_, i) { return i + 1; }).join('\n');
+      var body = shown.map(function (l) { return codeLike ? hlCode(l) : esc(l); }).join('\n');
+      $('previewStage').innerHTML =
+        '<div class="pv-text"><pre class="pv-text-gutter">' + gutter + '</pre>' +
+        '<pre class="pv-text-body">' + body + '</pre></div>';
+      var info = $('pvTextInfo');
+      if (info) info.textContent = lines.length + ' 行 · ' + txt.length.toLocaleString() + ' 字符 · ' + d.enc +
+        (lines.length > 5000 ? '（仅显示前 5000 行）' : '');
+    }).catch(function (e) { showPvError(e, it); });
+  }
+
+  /* PPTX 演示文稿：复用「讲义 PPT」那套画布 + 缩略图 + 侧栏布局，观感一致 */
+  function pvPptx(it) {
+    pvToolbar('<span class="pv-label"><iconify-icon icon="mdi:file-powerpoint-outline" width="14"></iconify-icon> PowerPoint 演示文稿</span>' +
+      '<span class="pv-spacer"></span><span class="pv-label" id="pvPos"></span>');
+    $('previewStage').innerHTML = '<div class="pv-loading">正在解析演示文稿…</div>';
+    readArchiveBytes(it).then(parsePptx).then(function (deck) {
+      if (pvStale(it)) return;
+      var slides = deck.slides, images = deck.images;
+      pvState.slide = 0;
+      // 每张图的 blob URL 只建一次并缓存：翻页会反复 draw()，
+      // 不缓存的话每次翻页都新建一批 URL（直到关弹窗才回收）。
+      var picUrls = {};
+      function picUrl(key) {
+        if (!picUrls[key]) {
+          var im = images[key];
+          if (!im) return '';
+          picUrls[key] = pvObjectUrl(new Blob([im.bytes], { type: im.mime }));
+        }
+        return picUrls[key];
+      }
+      $('previewStage').innerHTML =
+        '<div class="pv-ppt">' +
+          '<div class="pv-slide-col">' +
+            '<div class="pv-slide" id="pvSlide"></div>' +
+            '<div class="pv-slide-nav">' +
+              '<button class="btn btn-ghost" id="pvPrev"><iconify-icon icon="mdi:chevron-left" width="15"></iconify-icon>上一页</button>' +
+              '<button class="btn btn-dark" id="pvNext">下一页<iconify-icon icon="mdi:chevron-right" width="15"></iconify-icon></button>' +
+              '<span class="pv-count" id="pvCount"></span>' +
+            '</div>' +
+            '<div class="pv-thumbs" id="pvThumbs"></div>' +
+          '</div>' +
+          '<div class="pv-side" id="pvSide"></div>' +
+        '</div>';
+
+      function draw() {
+        var s = slides[pvState.slide] || { title: '', lines: [], pics: [], table: [], notes: '' };
+        var pics = s.pics || [], table = s.table || [];
+        $('pvSlide').innerHTML =
+          '<h3>' + esc(s.title) + '</h3>' +
+          (s.lines.length
+            ? '<ul>' + s.lines.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>'
+            : '<div class="pv-slide-md">（本页只有标题）</div>') +
+          (pics.length
+            ? '<div class="pv-slide-pics">' + pics.map(function (k) {
+                var u = picUrl(k);
+                return u ? '<img src="' + u + '" alt="">' : '';
+              }).join('') + '</div>'
+            : '') +
+          (table.length
+            ? '<table class="pv-slide-table">' + table.map(function (row, ri) {
+                return '<tr>' + row.map(function (c) {
+                  return (ri === 0 ? '<th>' : '<td>') + esc(c) + (ri === 0 ? '</th>' : '</td>');
+                }).join('') + '</tr>';
+              }).join('') + '</table>'
+            : '') +
+          '<span class="pv-slide-no">' + (pvState.slide + 1) + ' / ' + slides.length + '</span>';
+        var pos = '第 ' + (pvState.slide + 1) + ' / ' + slides.length + ' 页';
+        $('pvCount').textContent = pos;
+        $('pvPos').textContent = pos;
+        $('pvThumbs').innerHTML = slides.map(function (x, i) {
+          return '<div class="pv-thumb' + (i === pvState.slide ? ' is-on' : '') + '" data-i="' + i + '">' +
+            '<b>' + (i + 1) + '. ' + esc(String(x.title).slice(0, 13)) + '</b>' +
+            esc(String(x.lines[0] || '').slice(0, 28)) + '</div>';
+        }).join('');
+        $('pvSide').innerHTML =
+          '<div class="pv-panel"><h5><iconify-icon icon="mdi:format-list-bulleted" width="13"></iconify-icon>幻灯片目录</h5>' +
+            '<ul>' + slides.map(function (x, i) {
+              return '<li data-go="' + i + '"' + (i === pvState.slide ? ' class="is-on"' : '') +
+                '>' + (i + 1) + '. ' + esc(String(x.title).slice(0, 24)) + '</li>';
+            }).join('') + '</ul></div>' +
+          '<div class="pv-panel"><h5><iconify-icon icon="mdi:information-outline" width="13"></iconify-icon>本页信息</h5>' +
+            '<ul><li>标题：' + esc(String(s.title).slice(0, 40)) + '</li>' +
+            '<li>正文段落：' + s.lines.length + ' 段</li>' +
+            (pics.length ? '<li>图片：' + pics.length + ' 张</li>' : '') +
+            (table.length ? '<li>表格：' + table.length + ' 行</li>' : '') +
+            '<li>全篇共 ' + slides.length + ' 页</li></ul></div>' +
+          (s.notes
+            ? '<div class="pv-panel"><h5><iconify-icon icon="mdi:account-voice" width="13"></iconify-icon>演讲者备注</h5>' +
+              '<p class="pv-notes">' + esc(s.notes) + '</p></div>'
+            : '');
+      }
+      function go(i) {
+        pvState.slide = (i + slides.length) % slides.length;
+        draw();
+      }
+      $('pvPrev').addEventListener('click', function () { go(pvState.slide - 1); });
+      $('pvNext').addEventListener('click', function () { go(pvState.slide + 1); });
+      $('pvThumbs').addEventListener('click', function (e) {
+        var t = e.target.closest('[data-i]');
+        if (t) go(+t.dataset.i);
+      });
+      $('pvSide').addEventListener('click', function (e) {
+        var t = e.target.closest('[data-go]');
+        if (t) go(+t.dataset.go);
+      });
+      draw();
+    }).catch(function (e) { showPvError(e, it); });
+  }
+
+  /* ZIP 压缩包：列出里面的文件。**只读中央目录、完全不解压** ——
+     大压缩包不该为了看一眼目录就把整包解一遍。
+     按「解压后体积」降序：课程资料包里最占地方的往往是课件和视频，排前面信息量更大。 */
+  var MAX_ZIP_ENTRIES = 500;
+
+  function pvZipFile(it) {
+    pvToolbar('<span class="pv-label"><iconify-icon icon="mdi:folder-zip-outline" width="14"></iconify-icon> 压缩包内容</span>' +
+      '<span class="pv-spacer"></span><span class="pv-label" id="pvZipInfo"></span>' +
+      '<button class="btn btn-ghost" id="pvZipDl"><iconify-icon icon="mdi:download" width="14"></iconify-icon> 下载原文件</button>');
+    $('previewStage').innerHTML = '<div class="pv-loading">正在读取压缩包目录…</div>';
+    readArchiveBytes(it).then(function (buf) {
+      if (pvStale(it)) return;
+      var entries = listZip(buf);
+      var dirs = entries.filter(function (e) { return /\/$/.test(e.name); });
+      var files = entries.filter(function (e) { return !/\/$/.test(e.name); });
+      if (!files.length) throw new Error('这个压缩包里没有文件（只有空目录）');
+      files.sort(function (a, b) { return (b.size || 0) - (a.size || 0); });
+      var total = files.reduce(function (a, e) { return a + (e.size || 0); }, 0);
+      var packed = files.reduce(function (a, e) { return a + (e.packed || 0); }, 0);
+      var shown = files.slice(0, MAX_ZIP_ENTRIES);
+      var info = $('pvZipInfo');
+      if (info) info.textContent = files.length + ' 个文件 · 解压后 ' + formatBytes(total);
+      $('previewStage').innerHTML =
+        '<div class="pv-zip">' +
+          '<div class="pv-zip-sum">' +
+            '<span>' + files.length + ' 个文件' + (dirs.length ? ' · ' + dirs.length + ' 个目录' : '') + '</span>' +
+            '<span>解压后 ' + formatBytes(total) + ' · 包内占用 ' + formatBytes(packed) + '</span>' +
+          '</div>' +
+          '<ul class="pv-zip-list">' + shown.map(function (e) {
+            var f = FILE_TYPE_FORMAT[fileExt(e.name)] || FILE_FORMAT;
+            return '<li>' +
+              '<iconify-icon icon="' + f.icon + '" width="15"></iconify-icon>' +
+              '<span class="pv-zip-name" title="' + esc(e.name) + '">' + esc(e.name) + '</span>' +
+              '<span class="pv-zip-size">' + formatBytes(e.size) + '</span>' +
+            '</li>';
+          }).join('') + '</ul>' +
+          (files.length > MAX_ZIP_ENTRIES
+            ? '<div class="pv-zip-note">共 ' + files.length + ' 个文件，仅列出体积最大的 ' + MAX_ZIP_ENTRIES + ' 个。</div>'
+            : '') +
+          '<div class="pv-zip-note">这里只读取压缩包的目录信息 —— 不解压、也不会执行里面的任何内容。' +
+            '要查看具体文件，请下载后用本地软件打开。</div>' +
+        '</div>';
+      var b = $('pvZipDl');
+      if (b) b.onclick = function () { exportItem(it, 'original'); };
+    }).catch(function (e) { showPvError(e, it); });
+  }
+
+  /* 旧版 Office 格式的专属提示：告诉用户「为什么看不了」+「怎么才能看」，
+     比一句「无法预览」有用得多 —— 换个格式另存再上传就能在线看了。 */
+  var LEGACY_HINT = {
+    doc: '旧版 .doc 是二进制复合文档，浏览器无法解析。下载后用 Word 打开，或**另存为 .docx** 再上传，就能在这里直接预览。',
+    xls: '旧版 .xls 是二进制格式，浏览器无法解析。下载后用 Excel 打开，或**另存为 .xlsx** 再上传，就能在这里直接预览。',
+    ppt: '旧版 .ppt 是二进制格式，浏览器无法解析。下载后用 PowerPoint 打开，或**另存为 .pptx** 再上传，就能在这里直接预览。'
+  };
+
+  /* 上传件里没有专属阅读器的（zip / rar / 旧版 Office…）：给一张明确的卡片 + 原文件下载 */
+  function pvFileFallback(it, hint) {
+    var ext = fileExt(it.fileName || it.title);
+    var f = FILE_TYPE_FORMAT[ext] || FILE_FORMAT;
+    // 提示里的 **…** 只用于强调，转义后手动替换成 <b>（这里不引 Markdown 渲染器）
+    var hintHtml = esc(hint || '这类格式浏览器里没有可靠的在线预览方式，下载后用本地软件打开即可。')
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    $('previewStage').innerHTML =
+      '<div class="pv-filecard">' +
+        '<div class="pv-filecard-icon"><iconify-icon icon="' + f.icon + '" width="52"></iconify-icon></div>' +
+        '<h3>' + esc(it.fileName || it.title) + '</h3>' +
+        '<p>' + (ext ? ext.toUpperCase() + ' 文件' : '文件') +
+          (it.size ? ' · ' + esc(it.size) : '') + '，已完整落库存档。</p>' +
+        '<p class="pv-filecard-hint">' + hintHtml + '</p>' +
+        '<button class="btn btn-dark" id="pvFallbackDl">' +
+          '<iconify-icon icon="mdi:download" width="15"></iconify-icon> 下载原文件</button>' +
+      '</div>';
+    var b = $('pvFallbackDl');
+    if (b) b.onclick = function () { exportItem(it, 'original'); };
+  }
+
   /* ================= 真实格式导出：要 doc 就导出 doc、pdf 就导出 pdf =================
      原来「导出数据」一律给 JSON —— 文档给 JSON、课件也给 JSON，拿到手还得自己转。
      现在按条目**真实类型**给格式：
@@ -2097,12 +3218,9 @@
     $('dockClear').addEventListener('click', clearSelection);
     $('dockClone').addEventListener('click', function () {
       var n = state.selectedIds.size;
-      state.selectedIds.forEach(function (id) {
-        var it = byId(id);
-        if (it) it.cloned = true;
-      });
+      if (!n) { toast('请先勾选要继承的资料', 'warning'); return; }
       clearSelection();
-      toast('已把选中的 ' + n + ' 份历史资料继承到当期在教课程', 'success');
+      cloneUnavailable(n);
     });
     // 打包下载：把勾选的条目按各自真实格式打成一个 ZIP（真实文件，不是结构化数据）
     $('dockPack').addEventListener('click', batchDownloadZip);
@@ -2278,7 +3396,11 @@
      注意：这两个按钮**不伪造结果**。
      - 「下载」按条目真实类型导出（上传件→原文件；文档→doc；课件→ppt；源码→zip；
        结构化数据→json），浏览器直接落盘，确实能打开，不是假动作。
-     - 「继承到新学期」需要后端提供复制接口，目前没有，所以只提示，不假装成功。 */
+     - 「继承到新学期」需要后端提供复制接口，目前没有，所以只提示，不假装成功。
+
+     ⚠️ 这条原则对**批量舱**同样适用（`cloneUnavailable`）——
+       曾经批量舱那条路径会 toast「已把 N 份资料继承到当期在教课程」并把条目标成 cloned，
+       而 cloned 全站只写不读。同一件事两条路径口径不一致，是很容易漏掉的坑。 */
 
   function downloadOne(id) {
     var it = byId(id);
@@ -2544,10 +3666,20 @@
       .catch(function () { toast('删除失败：网络错误', 'warning'); });
   }
 
+  /* 「继承到新学期」目前**没有后端接口** —— 全站统一口径：如实说明，绝不伪造成功。
+     之前批量舱那条路径会 toast「已把选中的 N 份历史资料继承到当期在教课程」，
+     并把条目标成 `cloned = true` —— 但既没发任何请求，`cloned` 也**全站只写不读**，
+     那个字段的唯一作用就是让假象看起来可信。单条路径本来是诚实的，两条路径口径不一致，
+     所以这里抽成一个函数，让它们只有一个事实来源。 */
+  function cloneUnavailable(n) {
+    toast((n > 1 ? '这 ' + n + ' 份资料' : '该资料') +
+      '的「继承到新学期」需要后端提供课程内容复制接口，当前版本尚未接入', 'warning');
+  }
+
   function cloneOne(id) {
     var it = byId(id);
     if (!it) return;
-    toast('「继承到新学期」需要后端提供课程内容复制接口，当前版本尚未接入', 'warning');
+    cloneUnavailable(1);
   }
 
   function copyText(text) {

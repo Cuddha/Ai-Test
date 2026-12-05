@@ -1,10 +1,23 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const URL_ = 'http://127.0.0.1:8326/#/course-resources';
-const TOKEN = 'L1Q8ITTnkF4CUIQI_q3RZ3e5VXbx1O3cqfgUDmhMuEU';
 const PORT = 9577;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ── 入口参数：URL 与 cookie 必须从命令行传，不能写死在源码里（同 check-viewers）── */
+const positional = process.argv.slice(2).filter((x) => !x.startsWith('--'));
+const URL_ = positional[0] || 'http://127.0.0.1:8326/#/course-resources';
+const cookieArg = process.argv.slice(2).find((x) => x.startsWith('--cookie='));
+const COOKIE = cookieArg ? cookieArg.replace('--cookie=', '') : '';
+if (!COOKIE) {
+  console.error('FATAL: 缺少 --cookie=pbl_session=xxx（不带会停在登录页，断言全部失效）');
+  process.exit(1);
+}
+const TOKEN = COOKIE.split('=').slice(1).join('=');
+if (!TOKEN) {
+  console.error('FATAL: --cookie 有值但解析出空 token（token 赋值要单独一行）');
+  process.exit(1);
+}
 
 (async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vi-'));
