@@ -159,6 +159,9 @@ async function initMainApp() {
             const topicId = getTopicIdFromURL();
             updatePageTitle(topicId);
 
+            // 非网页前端课程：把「示例页面探索」换成该课程的知识图谱
+            setupCoursePanelMode(topicId);
+
             try {
                 // 加载所有数据
                 await loadAllData(topicId);
@@ -199,6 +202,466 @@ function getRequiredDOMElements() {
     const iframe = document.getElementById('element-selector-iframe');
 
     return { startButton, stopButton, iframe };
+}
+
+
+// ==================== 课程知识图谱（非网页课程） ====================
+// 内置示例课程的分节 id 形如 1_1 / 6_end，只有这类课程才需要「示例页面探索」；
+// 教师端生成的课程（GEN-xxx_m_s）改显示该课程自己的模块—小节图谱。
+const STATIC_TOPIC_PATTERN = /^\d+(_\d+|_end)$/;
+
+function isStaticTopicId(topicId) {
+    return STATIC_TOPIC_PATTERN.test(String(topicId || ''));
+}
+
+function escapeCourseMapText(text) {
+    return String(text == null ? '' : text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+async function setupCoursePanelMode(topicId) {
+    const panel = document.querySelector('.example-exploration-panel');
+    const map = document.getElementById('courseMap');
+    if (!panel || !map) return;
+
+    // 网页前端课：保持 iframe + 元素代码面板，不改面板内容
+    if (isStaticTopicId(topicId)) return;
+
+    panel.classList.add('is-map');
+    map.hidden = false;
+
+    const titleEl = document.getElementById('explorationPanelTitle');
+    const iconEl = document.getElementById('explorationPanelIcon');
+    if (titleEl) titleEl.textContent = '课程知识图谱';
+    if (iconEl) iconEl.setAttribute('icon', 'mdi:graph-outline');
+
+    try {
+        const { modules, title } = await loadCourseModules(topicId);
+        renderCourseMap(modules, topicId, title);
+    } catch (error) {
+        console.warn('[CourseMap] 加载课程图谱失败:', error);
+        const host = document.getElementById('courseMapGraph');
+        if (host) {
+            host.innerHTML = `<div class="course-map-empty">${escapeCourseMapText((error && error.message) || '课程图谱加载失败')}</div>`;
+        }
+    }
+}
+
+// ==================== 课程结构图（面板网状 / 弹窗横向） ====================
+let courseGraphInstances = { panel: null, modal: null };
+let courseModulesCache = { key: '', modules: [], title: '' };
+
+// cytoscape 的 padding 会把节点高度一起撑大（设 22 会渲染成 40），
+// 所以宽度自己算，样式里用 width: 'data(w)'。
+function courseMapTextWidth(text, fontSize) {
+    const width = Array.from(String(text || '')).reduce((sum, ch) => {
+        return sum + (/[\u2e80-\u9fff\uff00-\uffef]/.test(ch) ? fontSize : fontSize * 0.56);
+    }, 0);
+    return Math.round(width + 22);
+}
+
+// 当前课程的模块/小节：内置课读静态图谱接口，生成课程读 outline 接口
+async function loadCourseModules(topicId) {
+    const courseCode = isStaticTopicId(topicId) ? 'BUILTIN' : String(topicId).replace(/_\d+_\d+$/, '');
+    if (courseModulesCache.key === courseCode && courseModulesCache.modules.length) {
+        return courseModulesCache;
+    }
+
+    if (isStaticTopicId(topicId)) {
+        const resp = await fetch(buildBackendUrl('/knowledge-graph'));
+        const json = await resp.json();
+        const graph = (json && json.data) || {};
+        const modules = convertStaticGraphToModules(graph);
+        courseModulesCache = { key: courseCode, modules, title: '网页前端基础' };
+        return courseModulesCache;
+    }
+
+    const resolveResp = await fetch(
+        buildBackendUrl(`/student/courses/resolve?code=${encodeURIComponent(courseCode)}`)
+    );
+    const resolveJson = await resolveResp.json();
+    const card = (resolveJson && resolveJson.data) || null;
+    if (!card || !card.courseId) {
+        throw new Error((resolveJson && resolveJson.message) || '没有找到这门课程');
+    }
+    const outlineResp = await fetch(buildBackendUrl(`/student/courses/${card.courseId}/outline`));
+    const outlineJson = await outlineResp.json();
+    const modules = (outlineJson && outlineJson.data && outlineJson.data.modules) || [];
+    courseModulesCache = { key: courseCode, modules, title: card.title || '' };
+    return courseModulesCache;
+}
+
+// 内置课的静态图谱 → 与 outline 相同的模块/小节结构
+function convertStaticGraphToModules(graph) {
+    const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+    const edges = Array.isArray(graph.edges) ? graph.edges : [];
+    const chapters = nodes
+        .filter((n) => n.data && n.data.type === 'chapter')
+        .sort((a, b) => parseInt(String(a.data.id).replace(/\D/g, ''), 10) - parseInt(String(b.data.id).replace(/\D/g, ''), 10));
+
+    return chapters.map((chapter, index) => {
+        const chapterId = chapter.data.id;
+        const sections = edges
+            .filter((e) => e.data && e.data.source === chapterId)
+            .map((e) => nodes.find((n) => n.data && n.data.id === e.data.target))
+            .filter((n) => n && n.data && n.data.type !== 'chapter')
+            .map((n) => ({ topicId: n.data.id, title: n.data.label || n.data.id }));
+        return {
+            moduleId: chapterId,
+            title: String(chapter.data.label || '').replace(/^模块[一二三四五六七八九十]+[:：]\s*/, '') || `模块${index + 1}`,
+            sections
+        };
+    });
+}
+
+function buildCourseGraphElements(modules, currentTopic, mode, expandAll, compact) {
+    const elements = [];
+    const sectionsByChapter = {};
+    const currentModuleIndex = modules.findIndex((m) =>
+        (m.sections || []).some((section) => section.topicId === currentTopic));
+    const showAll = mode === 'network' || expandAll === true;
+
+    modules.forEach((module, moduleIndex) => {
+        const chapterId = `ch${moduleIndex}`;
+        const sections = Array.isArray(module.sections) ? module.sections : [];
+        const chapterLabel = mode === 'network'
+            ? `${moduleIndex + 1}. ${String(module.title || '').slice(0, compact ? 9 : 12)}`
+            : `模块${moduleIndex + 1}：${String(module.title || '').slice(0, 16)}`;
+
+        elements.push({
+            data: {
+                id: chapterId,
+                label: chapterLabel,
+                w: courseMapTextWidth(chapterLabel, mode === 'network' ? (compact ? 11.5 : 12.5) : 15),
+                type: 'chapter',
+                index: moduleIndex,
+                current: moduleIndex === currentModuleIndex,
+                expanded: showAll || moduleIndex === currentModuleIndex
+            }
+        });
+
+        sectionsByChapter[chapterId] = [];
+        sections.forEach((section, sectionIndex) => {
+            const nodeId = `t-${section.topicId}`;
+            const sectionLabel = mode === 'network'
+                ? `${moduleIndex + 1}.${sectionIndex + 1} ${String(section.title || '').slice(0, compact ? 5 : 8)}`
+                : `${moduleIndex + 1}.${sectionIndex + 1} ${String(section.title || '').slice(0, 14)}`;
+            elements.push({
+                data: {
+                    id: nodeId,
+                    label: sectionLabel,
+                    w: courseMapTextWidth(sectionLabel, mode === 'network' ? (compact ? 10 : 10.5) : 11.5),
+                    type: 'section',
+                    topicId: section.topicId,
+                    chapter: chapterId,
+                    current: section.topicId === currentTopic
+                }
+            });
+            elements.push({
+                data: { id: `${chapterId}->${nodeId}`, source: chapterId, target: nodeId, kind: 'section-edge' }
+            });
+            sectionsByChapter[chapterId].push(nodeId);
+        });
+
+        if (moduleIndex > 0) {
+            elements.push({
+                data: {
+                    id: `ch${moduleIndex - 1}->${chapterId}`,
+                    source: `ch${moduleIndex - 1}`,
+                    target: chapterId,
+                    kind: 'chapter-edge'
+                }
+            });
+        }
+    });
+
+    return { elements, sectionsByChapter, currentModuleIndex };
+}
+
+// 横向（Z 字形）：模块沿水平方向交替上下
+function chainPositions(modules, sectionsByChapter, width, height) {
+    const positions = {};
+    const count = modules.length;
+    const stepX = count > 1 ? (width - 190) / (count - 1) : 0;
+    const amplitude = Math.min(72, height * 0.16);
+
+    modules.forEach((module, moduleIndex) => {
+        const baseY = height / 2 + (moduleIndex % 2 === 0 ? -amplitude : amplitude);
+        positions[`ch${moduleIndex}`] = { x: 95 + moduleIndex * stepX, y: baseY };
+
+        const siblings = sectionsByChapter[`ch${moduleIndex}`] || [];
+        const direction = moduleIndex % 2 === 0 ? -1 : 1;
+        siblings.forEach((nodeId, sectionIndex) => {
+            positions[nodeId] = {
+                x: 95 + moduleIndex * stepX,
+                y: baseY + direction * (84 + (siblings.length - 1 - sectionIndex) * 34)
+            };
+        });
+    });
+    return positions;
+}
+
+// 网状：模块绕椭圆铺开，小节以各自模块为圆心向外呈扇形展开
+function networkPositions(modules, sectionsByChapter, width, height) {
+    const positions = {};
+    const count = modules.length;
+    const narrow = width < 800;
+
+    // 两行三列：每个模块下面竖着挂它的 3 个小节。
+    // 宽而扁的画布里这样最省空间，节点也能保持较大尺寸。
+    const cols = count > 3 ? 3 : Math.max(count, 1);
+    const rows = Math.ceil(count / cols);
+    const colGap = width / cols;
+    const rowHeight = height / rows;
+
+    modules.forEach((module, moduleIndex) => {
+        const col = moduleIndex % cols;
+        const row = Math.floor(moduleIndex / cols);
+        const moduleX = colGap * (col + 0.5);
+        const moduleY = rowHeight * row + Math.min(56, rowHeight * 0.22);
+        positions[`ch${moduleIndex}`] = { x: moduleX, y: moduleY };
+
+        const siblings = (sectionsByChapter && sectionsByChapter[`ch${moduleIndex}`]) || [];
+        siblings.forEach((nodeId, sectionIndex) => {
+            positions[nodeId] = {
+                x: moduleX,
+                y: moduleY + 42 + sectionIndex * (narrow ? 27 : 30)
+            };
+        });
+    });
+
+    return positions;
+}
+
+function mountCourseGraph(hostId, toolbarSelector, modules, currentTopic, mode, title, options = {}) {
+    const host = document.getElementById(hostId);
+    if (!host) return null;
+    if (!modules || !modules.length) {
+        host.innerHTML = `<div class="course-map-empty">${escapeCourseMapText('这门课还没有可展示的小节')}</div>`;
+        return null;
+    }
+    if (typeof window.cytoscape !== 'function') {
+        host.innerHTML = `<div class="course-map-empty">知识图谱组件未加载</div>`;
+        return null;
+    }
+
+    if (courseGraphInstances[mode === 'network' ? 'panel' : 'modal']) {
+        courseGraphInstances[mode === 'network' ? 'panel' : 'modal'].destroy();
+    }
+
+    const width = host.clientWidth || 900;
+    const height = host.clientHeight || 360;
+    const compact = width < 800 && mode === 'network';
+    const { elements, sectionsByChapter } = buildCourseGraphElements(modules, currentTopic, mode, options.expandAll, compact);
+    const positions = mode === 'network'
+        ? networkPositions(modules, sectionsByChapter, width, height)
+        : chainPositions(modules, sectionsByChapter, width, height);
+
+    const edgeStyle = mode === 'network'
+        ? {
+            width: 1.2,
+            'line-color': '#6366f1',
+            'curve-style': 'bezier',
+            'control-point-step-size': 40,
+            'target-arrow-shape': 'triangle',
+            'target-arrow-color': '#6366f1',
+            'arrow-scale': 0.7,
+            opacity: 0.55
+        }
+        : {
+            width: 1.6,
+            'line-color': '#6366f1',
+            'curve-style': 'unbundled-bezier',
+            'control-point-distances': 55,
+            'control-point-weights': 0.5,
+            'target-arrow-shape': 'triangle',
+            'target-arrow-color': '#6366f1',
+            'arrow-scale': 0.8
+        };
+
+    const cy = window.cytoscape({
+        container: host,
+        elements,
+        layout: { name: 'preset', positions: (node) => positions[node.id()] || { x: 0, y: 0 }, fit: false },
+        minZoom: 0.4,
+        maxZoom: 1.8,
+        wheelSensitivity: 0.2,
+        style: [
+            { selector: 'node:selected, node:active', style: { 'overlay-opacity': 0, 'background-blacken': 0 } },
+            {
+                selector: 'node[type = "chapter"]',
+                style: {
+                    shape: 'round-rectangle',
+                    width: 'data(w)',
+                    height: mode === 'network' ? 40 : 58,
+                    'background-color': '#ffffff',
+                    'border-width': 1.5,
+                    'border-color': '#cbd5e1',
+                    label: 'data(label)',
+                    color: '#334155',
+                    'font-size': mode === 'network' ? 12.5 : 15,
+                    'font-weight': 500,
+                    'text-valign': 'center',
+                    'text-halign': 'center'
+                }
+            },
+            {
+                selector: 'node[type = "chapter"][?current]',
+                style: { 'background-color': '#fef3c7', 'border-color': '#f0b429', color: '#92400e' }
+            },
+            {
+                selector: 'node[type = "section"]',
+                style: {
+                    shape: 'round-rectangle',
+                    width: 'data(w)',
+                    height: mode === 'network' ? 24 : 28,
+                    'background-color': '#eef2ff',
+                    'border-width': 1,
+                    'border-color': '#c7d2fe',
+                    label: 'data(label)',
+                    color: '#4338ca',
+                    'font-size': mode === 'network' ? 10.5 : 11.5,
+                    'text-valign': 'center',
+                    'text-halign': 'center'
+                }
+            },
+            {
+                selector: 'node[type = "section"][?current]',
+                style: { 'background-color': '#e0e7ff', 'border-color': '#4f46e5', 'border-width': 1.5, 'font-weight': 600 }
+            },
+            { selector: 'edge[kind = "chapter-edge"]', style: edgeStyle },
+            {
+                selector: 'edge[kind = "section-edge"]',
+                style: {
+                    width: 1,
+                    'line-color': '#c7d2fe',
+                    'curve-style': mode === 'network' ? 'bezier' : 'taxi',
+                    'taxi-direction': 'vertical',
+                    'taxi-turn': 10,
+                    opacity: 0.8
+                }
+            }
+        ]
+    });
+
+    cy.elements().unselectify();
+
+    const applyVisibility = () => {
+        cy.nodes('[type = "section"]').forEach((node) => {
+            const chapter = cy.getElementById(node.data('chapter'));
+            node.style('display', chapter.data('expanded') === true ? 'element' : 'none');
+        });
+        cy.edges('edge[kind = "section-edge"]').forEach((edge) => {
+            const chapter = cy.getElementById(edge.data('source'));
+            edge.style('display', chapter.data('expanded') === true ? 'element' : 'none');
+        });
+    };
+
+    const fitVisible = () => {
+        cy.animate({ fit: { eles: cy.elements(':visible'), padding: 24 }, duration: 180 });
+    };
+
+    // 弹窗刚显示时容器尺寸可能还没算出来，延迟再 fit 一次，避免图被压在小角落
+    const fitWhenReady = (padding) => {
+        cy.resize();
+        cy.fit(cy.elements(':visible'), padding);
+    };
+
+    cy.ready(() => {
+        applyVisibility();
+        fitWhenReady(24);
+        requestAnimationFrame(() => fitWhenReady(28));
+        setTimeout(() => fitWhenReady(28), 140);
+    });
+
+    cy.on('tap', 'node[type = "chapter"]', (event) => {
+        if (mode === 'network') return; // 网状视图常开，不做展开收起
+        const chapter = event.target;
+        chapter.data('expanded', chapter.data('expanded') !== true);
+        applyVisibility();
+        fitVisible();
+    });
+
+    cy.on('tap', 'node[type = "section"]', (event) => {
+        const topicId = event.target.data('topicId');
+        if (!topicId || topicId === currentTopic) return;
+        navigateTo('/pages/learning_page.html', topicId, true);
+    });
+
+    cy.on('mouseover', 'node', () => { host.style.cursor = 'pointer'; });
+    cy.on('mouseout', 'node', () => { host.style.cursor = 'grab'; });
+
+    const toolbar = document.querySelector(toolbarSelector);
+    if (toolbar && !toolbar.dataset.bound) {
+        toolbar.dataset.bound = '1';
+        toolbar.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-map-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-map-action');
+            if (action === 'zoom-in') cy.zoom({ level: cy.zoom() * 1.2, renderedPosition: { x: host.clientWidth / 2, y: host.clientHeight / 2 } });
+            if (action === 'zoom-out') cy.zoom({ level: cy.zoom() / 1.2, renderedPosition: { x: host.clientWidth / 2, y: host.clientHeight / 2 } });
+            if (action === 'fit') cy.animate({ fit: { eles: cy.elements(':visible'), padding: 24 }, duration: 180 });
+        });
+    }
+
+    if (!window.__courseGraphResizeBound) {
+        window.__courseGraphResizeBound = true;
+        window.addEventListener('resize', () => {
+            Object.values(courseGraphInstances).forEach((instance) => {
+                if (!instance) return;
+                instance.resize();
+                instance.fit(instance.elements(':visible'), 24);
+            });
+        });
+    }
+
+    courseGraphInstances[mode === 'network' ? 'panel' : 'modal'] = cy;
+    return cy;
+}
+
+function renderCourseMap(modules, currentTopic, courseTitle) {
+    const host = document.getElementById('courseMapGraph');
+    if (!host) return;
+    mountCourseGraph('courseMapGraph', '.example-exploration-panel .course-map-toolbar', modules, currentTopic, 'network', courseTitle);
+}
+
+async function openLearningPath() {
+    const modal = document.getElementById('pathModal');
+    const host = document.getElementById('pathGraph');
+    if (!modal || !host) return;
+
+    modal.hidden = false;
+    host.innerHTML = '<div class="course-map-empty">加载中…</div>';
+
+    try {
+        const { modules, title } = await loadCourseModules(currentTopicId);
+        const titleEl = document.getElementById('pathModalTitle');
+        if (titleEl) titleEl.textContent = title ? `学习路径 · ${title}` : '学习路径';
+        host.innerHTML = '';
+        mountCourseGraph('pathGraph', '#pathToolbar', modules, currentTopicId, 'chain', title, { expandAll: true });
+    } catch (error) {
+        console.warn('[LearningPath] 加载失败:', error);
+        host.innerHTML = `<div class="course-map-empty">${escapeCourseMapText((error && error.message) || '学习路径加载失败')}</div>`;
+    }
+}
+
+function initLearningPathModal() {
+    const button = document.getElementById('learningPathBtn');
+    const modal = document.getElementById('pathModal');
+    const closeBtn = document.getElementById('closePathModal');
+    if (button) button.addEventListener('click', () => { openLearningPath(); });
+    if (closeBtn && modal) closeBtn.addEventListener('click', () => { modal.hidden = true; });
+    if (modal) {
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) modal.hidden = true;
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !modal.hidden) modal.hidden = true;
+        });
+    }
 }
 
 // 从URL获取topicId
@@ -900,6 +1363,14 @@ function initEventListeners() {
     // 启动选择器
     if (startButton) {
         startButton.addEventListener('click', () => {
+            // iframe 的 load 事件可能还没来（图片慢），这里兜底建一次桥接
+            if (!bridge) {
+                console.warn('[MainApp] 桥接尚未初始化，点击时补建一次');
+                bridge = initBridge(createSelectorBridge,
+                    createElementSelectedWithTracking(),
+                    (error) => handleError(error, showStatus, () => stopSelector(bridge))
+                );
+            }
             handleStartSelector(allowedElements, bridge, showStatus);
             // 切换按钮状态：隐藏选取元素按钮，显示停止选择按钮
             if (startButton && stopButton) {
@@ -1024,6 +1495,28 @@ function initEventListeners() {
     }
 }
 
+// 元素选取被拒绝时的轻提示（不打断操作，几秒后自动消失）
+let selectorHintTimer = null;
+function showSelectorHint(message) {
+    const hint = document.getElementById('selectorHint');
+    if (!hint) return;
+    hint.textContent = message;
+    hint.classList.add('is-visible');
+    clearTimeout(selectorHintTimer);
+    selectorHintTimer = setTimeout(() => hint.classList.remove('is-visible'), 3600);
+}
+
+document.addEventListener('selectorRejected', (event) => {
+    const detail = event.detail || {};
+    const allowed = Array.isArray(detail.allowed) ? detail.allowed.slice(0, 6).join('、') : '';
+    const tag = detail.tag ? `<${detail.tag}>` : '该元素';
+    showSelectorHint(
+        allowed
+            ? `${tag} 不在本小节可选范围，试着点它外层的容器；本节可选：${allowed}`
+            : `${tag} 暂时不可选，换一个元素试试`
+    );
+});
+
 // 行为追踪器初始化
 function initBehaviorTracker() {
     try {
@@ -1051,6 +1544,10 @@ function createElementSelectedWithTracking() {
 
         // 保存选中的元素信息
         selectedElementInfo = elementInfo;
+
+        // 选中成功时把上一条"不可选"的提示收起来
+        const hintEl = document.getElementById('selectorHint');
+        if (hintEl) hintEl.classList.remove('is-visible');
         console.log('[DEBUG] selectedElementInfo 已更新为:', selectedElementInfo);
 
         // 自动切换按钮状态
@@ -1404,9 +1901,16 @@ function getAllowedElementsFromData(data, topicId) {
         console.log(`[MainApp] 累积元素:`, cumulativeElements);
         console.log(`[MainApp] 当前章节元素:`, currentElements);
 
+        // 本节没配置可选元素时回退到累积集合：
+        // 否则白名单为空会让整节都点不动（1_2 / 4_x / 6_x 都属于这种情况）
+        const effectiveCurrent = currentElements.length ? currentElements : cumulativeElements;
+        if (!currentElements.length) {
+            console.log('[MainApp] 本节未配置可选元素，回退使用累积集合，长度:', cumulativeElements.length);
+        }
+
         return {
             cumulative: cumulativeElements,
-            current: currentElements
+            current: effectiveCurrent
         };
     }
 
@@ -1763,6 +2267,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 然后初始化主应用
         initMainApp();
+
+        // 顶栏「学习路径」弹窗
+        initLearningPathModal();
 
         // 扩展聊天模块以支持元素上下文
         extendChatModuleForElementContext();

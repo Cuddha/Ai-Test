@@ -6,6 +6,7 @@ const MESSAGE_TYPES = {
     START: 'SW_SELECT_START',
     STOP: 'SW_SELECT_STOP',
     CHOSEN: 'SW_SELECT_CHOSEN',
+    REJECTED: 'SW_SELECT_REJECTED',
     UPDATE_MODE: 'SW_UPDATE_CUMULATIVE_MODE'
 };
 
@@ -192,24 +193,20 @@ class ElementSelector {
                 this.highlightEl.style.display = 'none';
             }
             
-            const refElement = getElementAtPoint(event.clientX, event.clientY);
+            let refElement = getElementAtPoint(event.clientX, event.clientY);
             if (!refElement) {
                 this.hideHighlight();
                 return;
             }
             
-            // 首先检查元素是否应该忽略
-            if (this.shouldIgnoreElement(refElement)) {
+            // 命中可选元素或它的最近可选祖先，都按那个祖先高亮
+            const selectable = this.resolveSelectableElement(refElement);
+            if (!selectable) {
                 this.hideHighlight();
+                this.lastHoveredElement = null;
                 return;
             }
-            
-            // 手动检查元素是否在允许列表中
-            const tagName = refElement.tagName.toLowerCase();
-            if (!this.options.allowedElements.includes(tagName)) {
-                this.hideHighlight();
-                return;
-            }
+            refElement = selectable;
             
             if (this.lastHoveredElement === refElement) {
                 if (this.highlightEl && this.highlightEl.style.display === 'none') {
@@ -242,12 +239,30 @@ class ElementSelector {
     handleMouseClick(event) {
         event.preventDefault();
         event.stopPropagation();
-        if (!this.lastHoveredElement) return;
-        if (this.shouldIgnoreElement(this.lastHoveredElement)) return;
-        
-        const elementInfo = getElementInfo(this.lastHoveredElement);
+
+        // 直接按点击坐标求元素，避免"先移动再点"才生效
+        const rawElement = getElementAtPoint(event.clientX, event.clientY) || this.lastHoveredElement;
+        const selectable = this.resolveSelectableElement(rawElement);
+
+        if (!selectable) {
+            // 告诉宿主"点到了不可选元素"，由页面给一句提示，而不是静默失败
+            try {
+                window.parent.postMessage({
+                    type: MESSAGE_TYPES.REJECTED,
+                    payload: {
+                        tag: rawElement ? rawElement.tagName.toLowerCase() : '',
+                        allowed: this.options.allowedElements || []
+                    }
+                }, '*');
+            } catch (error) {
+                console.warn('发送不可选提示失败:', error);
+            }
+            return;
+        }
+
+        const elementInfo = getElementInfo(selectable);
         if (this.options.onElementSelected) {
-            this.options.onElementSelected(this.lastHoveredElement, elementInfo);
+            this.options.onElementSelected(selectable, elementInfo);
         }
         this.stop();
     }
@@ -258,6 +273,16 @@ class ElementSelector {
         }
     }
     
+    // 命中不可选元素时向上找最近的可选祖先（点 <strong> 就选它所在的 <p>）
+    resolveSelectableElement(element) {
+        let current = element;
+        while (current && current.nodeType === 1) {
+            if (!this.shouldIgnoreElement(current)) return current;
+            current = current.parentElement;
+        }
+        return null;
+    }
+
     // ==================== 元素过滤方法 ====================
     shouldIgnoreElement(element) {
         if (!element) return true;
@@ -563,6 +588,10 @@ function createSelectorBridge(options) {
             const chosenMessage = message;
             onChosen(chosenMessage.payload);
         }
+
+        if (message.type === MESSAGE_TYPES.REJECTED) {
+            document.dispatchEvent(new CustomEvent('selectorRejected', { detail: message.payload || {} }));
+        }
     };
     
     window.addEventListener('message', handleMessage);
@@ -611,14 +640,18 @@ function createSelectorBridge(options) {
                     isCumulative: isCumulative  // 传递累积模式状态
                 };
                 
-                try {
-                    iframeWindow.postMessage(message, targetOrigin);
-                } catch (postMessageError) {
-                    console.warn('postMessage发送失败:', postMessageError);
-                    if (onError) {
-                        onError(postMessageError instanceof Error ? postMessageError : new Error(String(postMessageError)));
+                // iframe 里的选择器脚本可能还没挂好监听，补两次重发，避免"点了没反应"
+                const sendStart = () => {
+                    try {
+                        iframeWindow.postMessage(message, targetOrigin);
+                    } catch (error) {
+                        console.warn('postMessage发送失败:', error);
                     }
-                }
+                };
+                sendStart();
+                setTimeout(sendStart, 180);
+                setTimeout(sendStart, 480);
+
             } catch (error) {
                 console.error('启动选择器失败:', error);
                 if (onError) {
