@@ -8,7 +8,11 @@
  *   C 有没有请求外部 CDN（项目 nginx 禁止外链）
  *   D 关键交互是否真的改变了 DOM（筛选 / 视图切换 / 弹窗 / 勾选）
  *
- * 用法：node tools/check-vault.js <url>
+ * 用法：node tools/check-vault.js <url> [--cookie=pbl_session=xxx]
+ *
+ * ⚠️ 资源页需要登录态 —— 不传 --cookie 会被路由守卫踢到登录页，
+ * 后面所有「找元素再点击」的自检都会因为元素不存在而抛错
+ * （报错位置和真正原因完全对不上）。
  */
 
 const { spawn } = require('node:child_process');
@@ -217,7 +221,10 @@ class CDP {
     console.log('══════════════════════════════════════════════════════');
     console.log(' C. 外链检查（项目禁止 CDN）');
     console.log('══════════════════════════════════════════════════════');
-    const externals = [...new Set(cdp.allRequests.filter((u) => !u.startsWith('http://127.0.0.1:5600') && !u.startsWith('data:') && !u.startsWith('blob:')))];
+    // ⚠️ 同源前缀必须**从传入的 URL 推导**。这里原来写死成 'http://127.0.0.1:5600'，
+    // 换到 8326 上跑时，连自己的静态资源都会被判成「外部请求」而整段失败。
+    const ORIGIN = (() => { try { return new URL(URL_).origin; } catch (e) { return 'http://127.0.0.1:8326'; } })();
+    const externals = [...new Set(cdp.allRequests.filter((u) => !u.startsWith(ORIGIN) && !u.startsWith('data:') && !u.startsWith('blob:')))];
     if (externals.length) {
       console.log(`  ✗ 发现外部请求 ${externals.length} 条：`);
       externals.forEach((u) => console.log(`      ${u.slice(0, 160)}`));
@@ -276,6 +283,12 @@ class CDP {
       } else out.push({ step: '预览弹窗', error: '未找到 [data-preview]' });
 
       // D4 上传弹窗
+      // 先探一下页面到底渲染了没有：没有登录态时会被路由守卫带到登录页，
+      // 后面每个「找元素再点击」都会抛 null —— 报错行号和真正原因完全对不上。
+      if (!q('#openUploadBtn')) {
+        out.push({ step: '后续交互', error: '找不到 #openUploadBtn，页面没渲染出资源页 —— 多半是没传 --cookie（未登录被路由守卫带走了）' });
+        return out;
+      }
       q('#openUploadBtn').click();
       out.push({ step: '打开上传弹窗', modalHidden: hid('#uploadModal'), opacity: opa('#uploadModal') });
       q('#uploadClose').click();
@@ -283,11 +296,24 @@ class CDP {
 
       // D5 勾选 -> 批量操作栏
       const cb = q('[data-check]');
+      if (!cb) { out.push({ step: '批量操作栏', error: '找不到 [data-check]（网格里没有可勾选的资料）' }); return out; }
       cb.click();
       out.push({ step: '勾选 1 份资料', dockHidden: hid('#batchDock'), dockOpacity: opa('#batchDock'),
         count: txt('#dockSelectedCount'), cardSel: $$('#gridWrapper .is-sel').length });
       q('#dockClear').click();
       out.push({ step: '取消选择', dockHidden: hid('#batchDock'), count: txt('#dockSelectedCount') });
+
+      // D5b 「继承到新学期」必须**如实说明**，不能伪造成功。
+      // 曾经批量舱那条路径会 toast「已把选中的 N 份历史资料继承到当期在教课程」，
+      // 但既没发任何请求，它设的 cloned 标志也全站只写不读 —— 一次纯粹的假成功。
+      // 单条路径本来是诚实的，两条口径不一致，所以这里把它钉住。
+      // ⚠️ 注意：这整段是在**模板字符串**里，注释里不能出现反引号，否则字符串会被截断。
+      q('[data-check]').click();
+      q('#dockClone').click();
+      const toastList = $$('#toastRoot .toast').map((e) => (e.textContent || '').trim());
+      out.push({ step: '点批量「继承到新学期」', toast: toastList.join(' | '),
+        claimsSuccess: toastList.some((x) => /已把|已继承|继承成功/.test(x)),
+        honest: toastList.some((x) => /尚未接入|未接入/.test(x)) });
 
       // D6 搜索（先重置，避免落在 D1 的筛选结果里导致误判）
       q('#resetBtn').click();
@@ -312,6 +338,9 @@ class CDP {
       if (r.error) { console.log(`  ✗ ${r.step}: ${r.error}`); code = 1; return; }
       const parts = Object.entries(r).filter(([k]) => k !== 'step').map(([k, v]) => `${k}=${v}`);
       console.log(`  · ${r.step}\n      ${parts.join('  ')}`);
+      // 「不伪造结果」是这块的硬原则：声称做了但没真做，比不做更糟 —— 用户会以为数据已经搬过去了。
+      if (r.claimsSuccess) { console.log('  ✗ 上面这步声称操作成功，但该功能没有后端接口 —— 属于伪造结果'); code = 1; }
+      if (r.honest === false) { console.log('  ✗ 上面这步既没成功、也没如实说明「尚未接入」'); code = 1; }
     });
 
     // E. 动效是否真的落地（弹窗 / 批量栏 从隐藏态进入，要能稳定停在 opacity 1）
@@ -382,6 +411,12 @@ class CDP {
                       + ((s.knowledgeGraphs && s.knowledgeGraphs.length) ? 1 : 0)
                       + 1;                                   // 完整归档包
       }
+      // 「存入历史资料」上传的文件**并列展示在同一个网格里**，必须算进来。
+      // 漏掉它的话，只要上传过资料这里就会一直「不一致」，
+      // 且差值刚好等于上传的文件个数 —— 很有迷惑性，容易当成渲染 bug 去查。
+      const archive = await g('/api/v1/course/archive-files');
+      out.apiUploaded = (archive || []).length;
+      out.apiItems += out.apiUploaded;
       out.domItems = document.querySelectorAll('#gridWrapper [data-id]').length;
       out.statCourses = document.getElementById('statCourses')?.textContent;
       out.statFiles = document.getElementById('statTotalFiles')?.textContent;

@@ -1,11 +1,30 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const URL_ = 'http://127.0.0.1:8326/#/course-resources';
-const TOKEN = 'L1Q8ITTnkF4CUIQI_q3RZ3e5VXbx1O3cqfgUDmhMuEU';
 const OUT = 'D:/Program/Ai-Test/frontend-src/_shots-live/';
 const PORT = 9566;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ── 入口参数：URL 与 cookie 必须从命令行传，不能写死在源码里 ──
+ * 曾把 URL/TOKEN 硬编码在此文件，导致：
+ *   1) 跑全量回归时传入的 --cookie 被静默忽略；
+ *   2) 用的还是早已过期的旧 token → 未登录 → 被路由守卫带到登录页
+ *      → #courseCardGrid 不存在 → 报 "Cannot read properties of null"。
+ * 表现看起来像「阅读器坏了」，实际上是登录态没带上。 */
+const positional = process.argv.slice(2).filter((x) => !x.startsWith('--'));
+const URL_ = positional[0] || 'http://127.0.0.1:8326/#/course-resources';
+const cookieArg = process.argv.slice(2).find((x) => x.startsWith('--cookie='));
+const COOKIE = cookieArg ? cookieArg.replace('--cookie=', '') : '';
+if (!COOKIE) {
+  console.error('FATAL: 缺少 --cookie=pbl_session=xxx');
+  console.error('       不带 cookie 会以未登录状态打开页面，被守卫重定向到登录页，后续断言全部失效。');
+  process.exit(1);
+}
+const TOKEN = COOKIE.split('=').slice(1).join('=');
+if (!TOKEN) {
+  console.error('FATAL: --cookie 有值但解析出空 token（别写成 `TOK=x node ... --cookie="pbl_session=$TOK"`）。');
+  process.exit(1);
+}
 
 const TYPES = [
   { name: '讲义PPT', re: '· 讲解$', root: '.pv-ppt' },
@@ -40,7 +59,15 @@ const TYPES = [
   await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1.5, mobile: false });
   await send('Page.navigate', { url: URL_ });
   await sleep(9000);
-  await evalJs("(function(){var g=document.getElementById('courseCardGrid');var c=Array.from(g.children).filter(function(x){return /CS-401/.test(x.textContent);})[0];c.click();})()");
+  // 点开 CS-401 课程卡片；找不到时给出可读原因（多半是登录态/课程缺失），
+  // 不要让 g.children 抛裸 null 错误掩盖真实病因。
+  const clicked = await evalJs("(function(){var g=document.getElementById('courseCardGrid');if(!g)return '__NO_GRID__';var c=Array.from(g.children).filter(function(x){return /CS-401/.test(x.textContent);})[0];if(!c)return '__NO_CARD__';c.click();return c.textContent.trim().slice(0,40);})()");
+  if (clicked === '__NO_GRID__' || clicked === '__NO_CARD__') {
+    console.error('FATAL: 找不到课程卡片网格或 CS-401 卡片（' + clicked + '）。');
+    console.error('       若 == __NO_GRID__：多半没带有效 cookie，页面停在登录页。');
+    console.error('       若 == __NO_CARD__：CS-401 课程被删了，请恢复该演示课程或改本脚本的匹配关键字。');
+    ws.close(); proc.kill(); process.exit(1);
+  }
   await sleep(900);
 
   const results = [];

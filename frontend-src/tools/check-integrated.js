@@ -330,7 +330,13 @@ const head = (t) => { console.log('\n══════════════�
                 + ((d.learningPath && (d.learningPath.nodes || []).length) ? 1 : 0)
                 + ((d.knowledgeGraphs && d.knowledgeGraphs.length) ? 1 : 0) + 1;
     }
-    return { courseCount: (courses.data || []).length, apiItems, scenes, sections,
+    // 「存入历史资料」上传的文件**并列展示在同一个网格里**，必须算进来。
+    // 漏掉它的话，只要上传过资料这里就会一直「不一致」——
+    // 而且差值刚好等于上传的文件个数，这个数字很有迷惑性，容易当成渲染 bug 去查。
+    const archive = await g('/api/v1/course/archive-files');
+    const uploaded = (archive.data || []).length;
+    apiItems += uploaded;
+    return { courseCount: (courses.data || []).length, apiItems, scenes, sections, uploaded,
              domItems: document.querySelectorAll('.cr-host #gridWrapper [data-id]').length,
              domRows: document.querySelectorAll('.cr-host #tableBody tr[data-id]').length };
   })()`);

@@ -39,6 +39,12 @@ const bad = (m) => { console.log(`  ✗ ${m}`); code = 1; };
 const head = (t) => { console.log('\n══════════════════════════════════════════════════════'); console.log(' ' + t); console.log('══════════════════════════════════════════════════════'); };
 
 const DL_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'exp-'));
+/* 下载目录偶发会被系统临时清理吃掉（出现过 `scandir ENOENT`，单独跑又正常），
+   所以每次扫描前先确保目录在、读不到就返回空数组，别让整轮验收挂在一个临时目录上。 */
+const dlList = (ext) => {
+  try { fs.mkdirSync(DL_DIR, { recursive: true }); } catch (e) { /* ignore */ }
+  try { return fs.readdirSync(DL_DIR).filter((x) => !ext || x.endsWith(ext)); } catch (e) { return []; }
+};
 const TOKEN = COOKIE && COOKIE !== true ? COOKIE.split('=')[1] : '';
 
 (async () => {
@@ -111,10 +117,10 @@ const TOKEN = COOKIE && COOKIE !== true ? COOKIE.split('=')[1] : '';
   // CSV 下载并校验 BOM
   await evalJs(`document.querySelector('#exportFormatSeg button[data-fmt="csv"]').click()`);
   await sleep(200);
-  const before = fs.readdirSync(DL_DIR).length;
+  const before = dlList().length;
   await evalJs(`document.querySelector('#exportDownload').click()`);
   let csvFile = null;
-  for (let i = 0; i < 20; i++) { await sleep(400); const f = fs.readdirSync(DL_DIR).filter((x) => x.endsWith('.csv')); if (f.length > before - 1 + (before === 0 ? 1 : 0)) { csvFile = f[0]; break; } if (f.length) { csvFile = f[f.length - 1]; break; } }
+  for (let i = 0; i < 20; i++) { await sleep(400); const f = dlList('.csv'); if (f.length > before - 1 + (before === 0 ? 1 : 0)) { csvFile = f[0]; break; } if (f.length) { csvFile = f[f.length - 1]; break; } }
   if (csvFile) {
     const buf = fs.readFileSync(path.join(DL_DIR, csvFile));
     const bom = buf.slice(0, 3);
@@ -163,7 +169,7 @@ const TOKEN = COOKIE && COOKIE !== true ? COOKIE.split('=')[1] : '';
   await sleep(200);
   await evalJs(`document.querySelector('#exportDownload').click()`);
   let jsonFile = null;
-  for (let i = 0; i < 20; i++) { await sleep(400); const f = fs.readdirSync(DL_DIR).filter((x) => x.endsWith('.json')); if (f.length) { jsonFile = f[f.length - 1]; break; } }
+  for (let i = 0; i < 20; i++) { await sleep(400); const f = dlList('.json'); if (f.length) { jsonFile = f[f.length - 1]; break; } }
   if (jsonFile) {
     try { const arr = JSON.parse(fs.readFileSync(path.join(DL_DIR, jsonFile), 'utf8')); if (Array.isArray(arr) && arr.length) ok(`JSON 下载可解析（${arr.length} 条）`); else bad('JSON 不是预期数组'); }
     catch (e) { bad('JSON 解析失败: ' + e.message); }
@@ -185,10 +191,10 @@ const TOKEN = COOKIE && COOKIE !== true ? COOKIE.split('=')[1] : '';
   else bad('「原始文件」态不对：' + JSON.stringify(fsState));
   if (fsState.previewHead.indexOf('·') > -1) ok('预览列出待打包的文件清单');
   else bad('预览没有列出文件清单：' + fsState.previewHead);
-  const beforeZip = fs.readdirSync(DL_DIR).filter((x) => x.endsWith('.zip')).length;
+  const beforeZip = dlList('.zip').length;
   await evalJs(`document.getElementById('exportDownload').click()`);
   let zipFile = null;
-  for (let i = 0; i < 24; i++) { await sleep(350); const f = fs.readdirSync(DL_DIR).filter((x) => x.endsWith('.zip')); if (f.length > beforeZip) { zipFile = f[f.length - 1]; break; } }
+  for (let i = 0; i < 24; i++) { await sleep(350); const f = dlList('.zip'); if (f.length > beforeZip) { zipFile = f[f.length - 1]; break; } }
   if (zipFile) {
     const b = fs.readFileSync(path.join(DL_DIR, zipFile));
     if (b[0] === 0x50 && b[1] === 0x4b && b.length > 500) ok(`原始文件打包落盘：${zipFile}（${b.length} 字节，PK 头正确）`);

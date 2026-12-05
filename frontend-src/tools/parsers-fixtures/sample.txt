@@ -1,0 +1,14 @@
+分布式系统与共识算法 · 课堂笔记
+
+一、CAP 定理
+    一致性（Consistency）、可用性（Availability）、分区容错性（Partition tolerance）
+    三者不可兼得，分布式系统只能在 CP 与 AP 之间做取舍。
+
+二、Raft 领导者选举
+    1. 节点有三种状态：Follower / Candidate / Leader
+    2. 选举超时后转为 Candidate，任期号 +1，向所有节点拉票
+    3. 获得超过半数选票即当选 Leader
+    4. 心跳超时会重新触发选举
+
+三、课后作业
+    实现一个 5 节点的 Raft 选举模拟器，打印每个节点的任期与得票。
